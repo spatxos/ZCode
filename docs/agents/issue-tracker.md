@@ -59,4 +59,6 @@
 - 静默提醒条目时间（2026-11-15 改为按时间计时时发现，暂不修复）：[01 带工具调用的响应，冷恢复后条目时间比 live 晚](../issues/silent-reminder-entry-time/01-tool-call-response-time-after-cold-resume.md)（needs-triage）
 - mac conversation E2E 分诊发现的疑似产品问题（2026-11-17）：[01 ToolSearch 禁用工具被重新声明](../issues/mac-e2e-1116/01-toolsearch-disallowed-tool-redeclared.md)（wontfix：设计如此）、[02 从设置页再开插件商店被关闭](../issues/mac-e2e-1116/02-plugin-store-reopen-from-settings-closes.md)（needs-triage）、[03 Bot 群聊串轮](../issues/mac-e2e-1116/03-bot-group-streaming-card-not-reset.md)（done：根因是 `turn.started` 被 strict schema 丢弃，已修）
 - 会话工具的模型引用（2026-11-24 修复 App 位置 `CreateSession` 选不了档位时发现，CLI 位置暂不修复）：[01 独立 CLI 位置的 CreateSession 不支持选择推理档位](../issues/session-control-model-reference/01-cli-create-session-reasoning-level.md)（needs-triage）
-
+- Agent 执行护栏（2026-12-09 实现可配置硬护栏与水位提醒时建立）：[01 配置、设置界面与运行时接线](../issues/agent-guardrails/01-configurable-agent-guardrails.md)（done）
+  - 实施票 [02 规格与实现同步](../issues/agent-guardrails/02-sync-spec-with-runtime.md)、[03 行为对齐、补测与末轮校验](../issues/agent-guardrails/03-alignment-and-final-checks.md)、[04 设置区验收用例](../issues/agent-guardrails/04-settings-ui-acceptance.md)：编号按先后排列，02、03、04 均已完成（done）
+- Windows 原生构建工具集（2026-12-10 运行 agent-guardrails 票 04 时发现）：[01 VS 2022 生成器要求 v143 工具集](../issues/windows-native-build-toolset/01-vs2022-generator-requires-v143-toolset.md)（needs-triage）：只装了 VS 18 的机器跑不了 Windows 原生桌面 E2E，已记录绕过方法，没有改脚本

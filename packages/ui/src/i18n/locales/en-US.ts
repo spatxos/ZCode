@@ -4099,6 +4099,38 @@ const enUS: Record<string, string> = {
   "settings.agentAlwaysBackground": "Always run subagents in the background",
   "settings.agentAlwaysBackgroundDescription":
     "Subagents always start in the background and their results arrive in a later turn, so you can keep working while they run. Turn this off to let the model choose: subagents then run in the foreground unless it asks for the background. Applies to new sessions and sessions restored after an app restart; active sessions keep their current setting.",
+  "settings.agentGuardrails": "Agent guardrails & session watermarks",
+  "settings.agentGuardrailsHardGuardrails": "Execution guardrails",
+  "settings.agentGuardrailsBlockSubagents": "Block subagent calls",
+  "settings.agentGuardrailsBlockSubagentsDescription":
+    "Stops Agent and Task calls before they run and tells the agent to do the work itself in this session.",
+  "settings.agentGuardrailsBlockChatterShellSearch":
+    "Block shell commands that only search or read",
+  "settings.agentGuardrailsBlockChatterShellSearchDescription":
+    "Stops Bash commands that only list, search or read files, and points the agent to Read/Grep or one merged script. Builds, version control, scripts and file changes are never blocked.",
+  "settings.agentGuardrailsWatermarks": "Session watermark reminders",
+  "settings.agentGuardrailsWatermarksDescription":
+    "Advisory notes added to the tool result for the agent. Silent until a threshold is crossed, and each threshold reminds once per session.",
+  "settings.agentGuardrailsConsecutiveBash": "Consecutive shell calls",
+  "settings.agentGuardrailsConsecutiveBashDescription":
+    "Reminds the agent when Bash calls happen back to back. Any other tool call resets the count and the reminders already sent.",
+  "settings.agentGuardrailsTotalToolCalls": "Total tool calls",
+  "settings.agentGuardrailsTotalToolCallsDescription":
+    "Reminds the agent to keep each step small and to wrap up with a handoff when the work has gone on for long.",
+  "settings.agentGuardrailsContextTokens": "Context tokens",
+  "settings.agentGuardrailsContextTokensDescription":
+    "Compares the input tokens of the latest model request with a soft and a hard threshold. Soft: finish the current task, then hand off. Hard: stop and hand off without starting new work.",
+  "settings.agentGuardrailsThresholdsLabel":
+    "Thresholds (ascending positive integers, separated by commas)",
+  "settings.agentGuardrailsSoftThresholdLabel": "Soft threshold (tokens)",
+  "settings.agentGuardrailsHardThresholdLabel": "Hard threshold (tokens)",
+  "settings.agentGuardrailsInvalidThresholds":
+    "Thresholds must be 1 to 8 positive integers in strictly ascending order. Nothing was saved.",
+  "settings.agentGuardrailsInvalidContextTokens":
+    "The hard threshold must be greater than the soft threshold, and both must be positive integers. Nothing was saved.",
+  "settings.agentGuardrailsResetToDefaults": "Restore defaults",
+  "settings.agentGuardrailsEffectiveTiming":
+    "Applies to new sessions and to sessions restored after the change. Sessions that are already running keep their previous settings until they are released.",
   "settings.replyLanguage": "Reply language",
   "settings.replyLanguageDescription":
     "The agent replies in this language. Leave empty to follow the conversation language.",

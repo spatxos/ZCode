@@ -36,6 +36,7 @@ import {
   isToolOutputError,
 } from "./errors.js";
 import { emitToolCallError, emitToolCallResult, emitToolCallStarted } from "./events.js";
+import { admitAgentGuardrail, type AgentGuardrailCallSlot } from "./guardrail-flow.js";
 import {
   formatToolHookAdditionalContexts,
   runPostToolUseFailureHooks,
@@ -114,9 +115,20 @@ export async function executeToolCall(
   // 隐私与基数边界：未注册工具名来自模型输出，不能假定是受控枚举。
   // 业务错误仍保留真实名称供模型自修复，远端 Trace 统一落入固定 unknown 桶。
   const telemetryToolCall = entry ? canonicalToolCall : { ...toolCall, name: "unknown" };
-  return runToolCallWithTelemetry(deps, telemetryToolCall, options, (telemetry) =>
-    executeToolCallImpl(deps, backgroundTasks, toolCall, totalStartedAt, options, telemetry),
+  // 护栏的结算点只放在这一处（agent-guardrails.md 4.4）：内层提前返回的调用没有结算函数，结果原样返回。
+  const guardrailSlot: AgentGuardrailCallSlot = {};
+  const result = await runToolCallWithTelemetry(deps, telemetryToolCall, options, (telemetry) =>
+    executeToolCallImpl(
+      deps,
+      backgroundTasks,
+      toolCall,
+      totalStartedAt,
+      guardrailSlot,
+      options,
+      telemetry,
+    ),
   );
+  return guardrailSlot.settle ? guardrailSlot.settle(result) : result;
 }
 
 async function executeToolCallImpl(
@@ -124,6 +136,7 @@ async function executeToolCallImpl(
   backgroundTasks: BackgroundTaskTracker,
   toolCall: ExecutableToolCall,
   totalStartedAt: number,
+  guardrailSlot: AgentGuardrailCallSlot,
   options?: ToolExecuteOptions,
   telemetry?: ToolExecutionSpanWriter,
 ): Promise<ToolExecutionResult> {
@@ -373,6 +386,19 @@ async function executeToolCallImpl(
       }
       executionInput = resolution.input;
     }
+
+    // 护栏在输入校验与归一化之后、PreToolUse 之前判定（agent-guardrails.md 3.1）：命中即返回，
+    // 不触发 Hook、不问权限、不执行 handler。
+    const guardrailBlocked = await admitAgentGuardrail(
+      deps,
+      canonicalToolCall,
+      executionInput,
+      mode,
+      traceContext,
+      telemetry,
+      guardrailSlot,
+    );
+    if (guardrailBlocked) return guardrailBlocked;
 
     const preToolHookResult = await runPreToolUseHooks(
       deps,

@@ -42,6 +42,7 @@ import type {
 import type { HookRunner } from "../../hooks/index.js";
 import type { PermissionService } from "../../permission/service.js";
 import type { RuntimeTaskRegistry } from "../../runtime-task/registry.js";
+import type { AgentGuardrailSession } from "../guardrails/session.js";
 import type { ToolRegistry } from "../registry.js";
 import type { ToolSchedule } from "../scheduler.js";
 import type {
@@ -163,6 +164,8 @@ export interface ToolExecutorOptions {
   getMode?: () => CollaborationMode;
   maxConcurrency?: number;
   hookRunner?: HookRunner;
+  /** Agent 执行硬护栏与水位提醒的会话对象（agent-guardrails.md 第 5 节）；不传即没有任何护栏行为。 */
+  agentGuardrail?: AgentGuardrailSession;
 }
 
 export interface ToolExecutor {
@@ -316,4 +319,6 @@ export interface ToolExecutorDeps {
   getMode: () => CollaborationMode;
   maxConcurrency: number;
   hookRunner?: HookRunner;
+  /** Agent 执行硬护栏与水位提醒的会话对象（agent-guardrails.md 第 5 节）；不传即没有任何护栏行为。 */
+  agentGuardrail?: AgentGuardrailSession;
 }

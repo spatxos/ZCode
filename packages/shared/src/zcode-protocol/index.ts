@@ -87,7 +87,10 @@ import {
 } from "../browser-use/backend.js";
 import { browserClientModeSchema, browserCommandSchema } from "../browser-use/commands.js";
 import { browserCommandResultSchema } from "../browser-use/result.js";
-import { appToolSearchModeSchema } from "../app-runtime-preferences.js";
+import {
+  agentGuardrailsSettingsSchema,
+  appToolSearchModeSchema,
+} from "../app-runtime-preferences.js";
 import {
   integratedTerminalShellSelectionSchema,
   replyLanguageSchema,
@@ -2212,6 +2215,8 @@ export const zcodeSessionRuntimePreferencesResultSchema = z
     totalTokensReminderEnabled: z.boolean().default(false),
     // Agent 是否总在后台运行；旧 Host 缺席即按产品缺省开启。CLI 只在创建或冷恢复 runtime 时读取。
     agentAlwaysBackgroundEnabled: z.boolean().default(true),
+    // 旧 Host 缺席即全部关闭。Host 只在任一开关打开时下发：新 Host 的未知字段不在旧 CLI 的兼容回退里。
+    agentGuardrails: agentGuardrailsSettingsSchema.optional(),
     subagentRuntimeConfigEnabled: z.boolean().optional(),
     // 旧 Host 缺席即不注册 App 控制工具；只由 Host 装配能力声明。
     appControlEnabled: z.boolean().optional(),

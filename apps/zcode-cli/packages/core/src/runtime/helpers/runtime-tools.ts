@@ -259,6 +259,8 @@ function createRuntimeToolExecutor(
         : undefined,
     getBashShellSelection: () => getSessionShellSelectionFromConfig(runtime.config),
     hookRunner,
+    // 会话工具执行链接入护栏（agent-guardrails.md 第 5 节）；未启用的会话这里是 undefined。
+    agentGuardrail: runtime.agentGuardrail,
     getWorkingDirectory: () => runtime.workingDirectory,
     setWorkingDirectory: runtime.setWorkingDirectory.bind(runtime),
     getWorkspaceRoot: () => runtime.workspaceRoot,

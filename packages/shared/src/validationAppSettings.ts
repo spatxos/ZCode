@@ -1,7 +1,9 @@
 /* oxlint-disable eslint(max-lines) -- AppSettings schema 聚合历史迁移、默认值和 patch 校验，拆分会削弱设置迁移的单一入口。 */
 import { z } from "zod";
 import {
+  agentGuardrailsSettingsSchema,
   appToolSearchModeSchema,
+  DEFAULT_AGENT_GUARDRAILS,
   DEFAULT_APP_TOOL_SEARCH_MODE,
 } from "./app-runtime-preferences.js";
 import { SUPPORTED_LOCALES, type AppSettings } from "./protocol.js";
@@ -594,6 +596,10 @@ const appSettingsObjectSchema = z.object({
   toolSearchMode: appToolSearchModeSchema.default(DEFAULT_APP_TOOL_SEARCH_MODE),
   totalTokensReminderEnabled: z.boolean().default(false),
   agentAlwaysBackgroundEnabled: z.boolean().default(true),
+  // 缺省即全部关闭。旧设置文件没有这个字段时补齐，行为与加入前完全一致（agent-guardrails.md 2.1）。
+  agentGuardrails: agentGuardrailsSettingsSchema.default(() =>
+    structuredClone(DEFAULT_AGENT_GUARDRAILS),
+  ),
   onboardingOccupation: appSettingsOccupationSchema.nullish(),
   proactiveSuggestionsEnabled: z.boolean().optional(),
   memoryEnabled: z.boolean().default(false),
@@ -698,6 +704,8 @@ export const appSettingsPatchSchema = z.object({
   toolSearchMode: appToolSearchModeSchema.optional(),
   totalTokensReminderEnabled: z.boolean().optional(),
   agentAlwaysBackgroundEnabled: z.boolean().optional(),
+  // 整块读写：设置页一次提交完整对象，缺席表示本次不改。
+  agentGuardrails: agentGuardrailsSettingsSchema.optional(),
   onboardingOccupation: z
     .enum([
       "office",

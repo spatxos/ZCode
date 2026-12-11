@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "caseName": "settings-agent-guardrails",
+  "spec": "./test/e2e/settings/agent/settings-agent-guardrails.test.ts",
+  "fixtures": []
+}

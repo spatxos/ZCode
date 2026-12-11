@@ -70,6 +70,7 @@ import type { ProjectMemoryExtractionScheduler } from "./helpers/project-memory-
 import type { ProjectMemoryUpdate } from "./helpers/project-memory-dream.js";
 import type { RuntimeTelemetryFacade } from "../telemetry/runtime-telemetry.js";
 import type { WorkspaceHookRuntimeAdmissionPort } from "../hooks/workspace-hook-runtime-admission.js";
+import type { AgentGuardrailSession } from "../tool/guardrails/session.js";
 
 /**
  * 状态事实：pending / needsAuth / failed 写入公告 metadata；sources 与 deniedTools 只在内存中
@@ -101,6 +102,8 @@ export interface AgentRuntimeInternal
   registry: ToolRegistry;
   executor: ToolExecutor;
   hookRunner?: HookRunner;
+  /** Agent 执行硬护栏与水位提醒的会话对象（agent-guardrails.md 4.1）；未启用时不存在。 */
+  agentGuardrail?: AgentGuardrailSession;
   workspaceHookAdmission?: WorkspaceHookRuntimeAdmissionPort;
   modelFactory: AgentRuntimeDeps["modelFactory"];
   modelIoDir?: string;

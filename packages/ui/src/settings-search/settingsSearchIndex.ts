@@ -157,6 +157,36 @@ export const SETTINGS_SEARCH_ITEMS = [
     visibility: "all",
   },
   {
+    id: "settings.agentGuardrailsBlockSubagents",
+    section: "agentBehavior",
+    description: "settings.agentGuardrailsBlockSubagentsDescription",
+    visibility: "all",
+  },
+  {
+    id: "settings.agentGuardrailsBlockChatterShellSearch",
+    section: "agentBehavior",
+    description: "settings.agentGuardrailsBlockChatterShellSearchDescription",
+    visibility: "all",
+  },
+  {
+    id: "settings.agentGuardrailsConsecutiveBash",
+    section: "agentBehavior",
+    description: "settings.agentGuardrailsConsecutiveBashDescription",
+    visibility: "all",
+  },
+  {
+    id: "settings.agentGuardrailsTotalToolCalls",
+    section: "agentBehavior",
+    description: "settings.agentGuardrailsTotalToolCallsDescription",
+    visibility: "all",
+  },
+  {
+    id: "settings.agentGuardrailsContextTokens",
+    section: "agentBehavior",
+    description: "settings.agentGuardrailsContextTokensDescription",
+    visibility: "all",
+  },
+  {
     // Web 远控也能搜到：该行在 Web 上显示本机提示。
     id: "settings.replyLanguage",
     section: "agentBehavior",

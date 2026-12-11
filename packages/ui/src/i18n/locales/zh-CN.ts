@@ -3816,6 +3816,35 @@ const zhCN: Record<string, string> = {
   "settings.agentAlwaysBackground": "子智能体总在后台运行",
   "settings.agentAlwaysBackgroundDescription":
     "子智能体总在后台启动，结果在之后的回合送回，运行期间可以继续交代其他工作。关闭后由模型选择：默认在前台运行，模型要求时才在后台运行。在新建会话或应用重启后恢复的会话中生效；当前会话保持现有设置。",
+  "settings.agentGuardrails": "Agent 执行护栏与水位提醒",
+  "settings.agentGuardrailsHardGuardrails": "执行硬护栏",
+  "settings.agentGuardrailsBlockSubagents": "拦截子智能体调用",
+  "settings.agentGuardrailsBlockSubagentsDescription":
+    "Agent/Task 调用在执行前即被拦截，并提示 Agent 在当前会话内直接完成。",
+  "settings.agentGuardrailsBlockChatterShellSearch": "拦截纯搜读类 Shell 命令",
+  "settings.agentGuardrailsBlockChatterShellSearchDescription":
+    "仅用于列目录、搜索、读文件的 Bash 命令会被拦截，并引导改用 Read/Grep 或合并为单次脚本；构建、版本控制、脚本与文件变更命令不受影响。",
+  "settings.agentGuardrailsWatermarks": "会话水位提醒",
+  "settings.agentGuardrailsWatermarksDescription":
+    "通过工具结果向 Agent 注入建议性提醒。未达阈值时完全静默，每档阈值每个会话只提醒一次。",
+  "settings.agentGuardrailsConsecutiveBash": "连续 Shell 调用",
+  "settings.agentGuardrailsConsecutiveBashDescription":
+    "连续调用 Bash 时提醒 Agent；调用其他工具即重新计数，并重置已发送的提醒。",
+  "settings.agentGuardrailsTotalToolCalls": "累计工具调用",
+  "settings.agentGuardrailsTotalToolCallsDescription":
+    "提醒 Agent 控制单步粒度，并在持续过久时适时收尾交接。",
+  "settings.agentGuardrailsContextTokens": "上下文 Token",
+  "settings.agentGuardrailsContextTokensDescription":
+    "按最近一次模型请求的输入 Token 与软、硬阈值比较。软阈值提醒完成当前任务后交接；硬阈值提醒立即收尾，不再开始新任务。",
+  "settings.agentGuardrailsThresholdsLabel": "阈值（逐个递增的正整数，逗号分隔）",
+  "settings.agentGuardrailsSoftThresholdLabel": "软阈值（Token）",
+  "settings.agentGuardrailsHardThresholdLabel": "硬阈值（Token）",
+  "settings.agentGuardrailsInvalidThresholds": "阈值须为 1～8 个逐个递增的正整数，本次未保存。",
+  "settings.agentGuardrailsInvalidContextTokens":
+    "硬阈值必须大于软阈值，且均为正整数，本次未保存。",
+  "settings.agentGuardrailsResetToDefaults": "恢复默认值",
+  "settings.agentGuardrailsEffectiveTiming":
+    "对新会话及变更后恢复的会话生效；已在运行中的会话保持原设置，直到其被释放。",
   "settings.replyLanguage": "回复语言",
   "settings.replyLanguageDescription": "Agent 用这个语言回复。留空时跟随对话语言。",
   "settings.replyLanguagePlaceholder": "例如：简体中文、English、日本語",

@@ -59,7 +59,7 @@
 当前入口职责如下：
 
 - 常规：管理语言、界面模式、终端、网络、通知、更新与数据目录等应用设置；标题下不再重复显示语言标签。
-- 行为与工具（`agentBehavior`）：从常规迁入工具搜索、增强 Find 和 Grep、交互行为、提问自动继续、插件自动推荐、动态工作流、完整保留模型 I/O、显示思考过程、显示待办；另有回复语言（[Agent 回复语言](../i18n/agent-reply-language.md)）。工具搜索与增强搜索为一组，回复语言在第二组第一行，第二组共八项；终端 Shell 留在常规的终端组。动态工作流沿用原有可见性条件，自动化页的设置入口跳到此分类。
+- 行为与工具（`agentBehavior`）：从常规迁入工具搜索、增强 Find 和 Grep、交互行为、提问自动继续、插件自动推荐、动态工作流、完整保留模型 I/O、显示思考过程、显示待办；另有回复语言（[Agent 回复语言](../i18n/agent-reply-language.md)）与「Agent 执行护栏与水位提醒」设置区（[护栏规格](../../apps/zcode-cli/docs/design/v2/agent-guardrails.md) 2.2，验收用例 AG01–AG05 见同文档第 7 节）。工具搜索与增强搜索为一组，回复语言在第二组第一行，第二组共八项；终端 Shell 留在常规的终端组。动态工作流沿用原有可见性条件，自动化页的设置入口跳到此分类。
 - Models：使用 Lucide `Package` 图标。
 - 插件：使用 Lucide `Blocks` 图标，与设置页中的插件默认图标保持一致。
 - MCP：使用 Lucide `Server` 图标。
@@ -129,3 +129,22 @@ CLI pending interaction
 2026-11-11 加入回复语言后，macOS Electron 上已转正的 SAB01–SAB03 通过（3/3），证据：`packages/desktop/.e2e-artifacts/desktop-e2e-20261111-145343-999`；SAB04 候选通过（1/1），证据：`packages/desktop/.e2e-artifacts/desktop-e2e-20261111-145502-885`。SAB04 的 pending 回放要指定 `E2E_PROVIDER_HTTP_MODE=replay E2E_PROVIDER_REPLAY_FIXTURE_PATH=packages/desktop/test/e2e/fixtures/upstream/common.json`。2026-11-11 用户确认人工 review 后转正 SAB04：只用 `common.json` 与本用例 fixture 回放 1/1（`desktop-e2e-20261111-150938-754`），默认回放 1/1（`desktop-e2e-20261111-151050-649`），两轮都没有模型请求。rebase 前同一改动在 Windows 原生 4/4 通过；没有运行 Linux 或手机实机。Web 浏览器验收：设置页这一行显示本机提示、没有输入框，深浅主题、1200px 与 390px 下可读不溢出。
 
 动态工作流回归 DWG-08 / DWG-23 通过（3/3），覆盖自动化页「工作流设置」直达新分类、服务端默认开启/关闭、用户覆盖及恢复默认；证据：`packages/desktop/.e2e-artifacts/desktop-e2e-20261106114258831-p51494-ba572ae4a4014861`。其余仅迁移导航入口的既有会话用例本轮未全量重跑。
+
+## Agent 执行护栏与水位提醒验收（AG，2026-12-10）
+
+「行为与工具」分类下的「Agent 执行护栏与水位提醒」设置区（[护栏规格](../../apps/zcode-cli/docs/design/v2/agent-guardrails.md) 2.2）。设置区整块读写：开关、阈值输入框、「恢复默认值」都提交完整对象，先过与 Runtime 共用的 Schema，非法输入只提示、不写入。数值输入框只在对应开关打开时渲染，回车或失焦提交。
+
+```text
+开关 / 数值输入框 / 恢复默认值 → 整块对象 → Schema 校验 → 设置服务写 setting.json → 快照刷新 → 控件回显
+非法输入 → 提示（role=alert）+ 输入框标记非法，不写入
+```
+
+| Case  | 验收                                                                                                                        | 状态                    |
+| ----- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| AG01  | 开关与阈值保存后，重开设置页和刷新应用仍保持；提醒开关关掉再打开，阈值不丢                                                 | covered，pending review |
+| AG02  | 阈值与上下文 Token 的各类非法输入只提示、不写入，输入框标记非法；改回合法值后保存；重开设置页仍是上次保存的值               | covered，pending review |
+| AG03  | 全部改成非默认值后点「恢复默认值」，五个开关全关、阈值回到默认并落盘；重开设置页仍为默认                                    | covered，pending review |
+| AG04  | 设置搜索按中英文名称定位到五个开关行，只定位不改动配置                                                                      | covered，pending review |
+| AG05  | 中英文文案完整、不露出 i18n key；其余 8 种语言整段回落到英文                                                                | covered，pending review |
+
+候选用例：`packages/desktop/test/e2e/settings/agent/manual-review/pending/settings-agent-guardrails.test.ts`，人工 review 后转正到 `settings/agent/`。Windows 原生 Electron 回放模式两轮各 5/5 通过（`desktop-e2e-20261210010932794-p43968-1e18a4b02e0d23f0`、`desktop-e2e-20261210011116358-p25732-85d980c2e88c3389`），没有模型请求；没有运行 macOS/Linux 原生端、Web 浏览器与手机实机。验证记录、环境偏差与手工核对清单见[票 04](../issues/agent-guardrails/04-settings-ui-acceptance.md)。

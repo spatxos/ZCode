@@ -2737,3 +2737,11 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/desktop/src/main/desktopWindowTransform.ts]
     reason: v4.2.0 已合入的 Linux 窗口缩放/拖动状态跟踪器（commit 3f367f4680），位于既有的 desktopWindowChrome.ts 同目录并仅由其调用以在非拖动期间移除外壳 clip-path；原提交漏登架构例外，不新增模块边界，接管整个 desktop 主进程目录不在本次开源同步范围内。
+  - id: agent-guardrails-settings-section-unmanaged-new-file
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/settings/AgentGuardrailsSettingsSection.tsx]
+    reason: Agent 执行硬护栏与会话水位提醒的设置区块（apps/zcode-cli/docs/design/v2/agent-guardrails.md 2.2），放在设置页既有分组目录并复用 SettingsRow 等控件；设置值由设置页经既有 useSettings 整块读写，规则判定与水位状态都在 core，不在 UI。不新增 owner、协议或模块边界，接管整个 ui 未受管模块不在本次范围内。
+  - id: agent-guardrails-core-unmanaged-new-file
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/core/src/tool/guardrails/rules.ts, apps/zcode-cli/packages/core/src/tool/guardrails/watermarks.ts, apps/zcode-cli/packages/core/src/tool/guardrails/session.ts, apps/zcode-cli/packages/core/src/tool/executor/guardrail-flow.ts]
+    reason: Agent 执行硬护栏的规则判定、水位推进、会话对象与 executor 接入点（apps/zcode-cli/docs/design/v2/agent-guardrails.md 第 3～6 节）：规则与水位是 tool 目录内的纯函数，会话对象随 Runtime 创建与释放，executor 只在既有链路上多一个准入点，不新增 owner、协议或模块边界，接管整个 zcode-cli 未受管模块不在本次范围内。

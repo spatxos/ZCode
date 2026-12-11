@@ -148,6 +148,9 @@ import type { WorkflowBlockedReminderClock } from "../runtime-task/workflow-bloc
 import type { BackgroundSubagentStallClock } from "../subagent/background-stall.js";
 import { createWorkflowBlockedReminder } from "./methods/dynamic-workflow-blocked-reminder.js";
 import { createSubagentStallReminder } from "./methods/subagent-stall-reminder.js";
+import { latestContextTokens } from "./methods/turn-model-step-usage.js";
+import { createAgentGuardrailSessionIfEnabled } from "../tool/guardrails/session.js";
+import type { AgentGuardrailSession } from "../tool/guardrails/session.js";
 import { createMemoryRecallState } from "../memory/recall/index.js";
 import type { MemoryRecallState } from "../memory/recall/index.js";
 import type { ChildClientPortsContext, ClientFacingPorts } from "./helpers/child-client-ports.js";
@@ -192,6 +195,7 @@ export class AgentRuntime {
   private registry: ToolRegistry;
   private executor: ToolExecutor;
   private hookRunner?: HookRunner;
+  private agentGuardrail?: AgentGuardrailSession;
   private workspaceHookAdmission?: WorkspaceHookRuntimeAdmissionPort;
   private modelFactory: AgentRuntimeDeps["modelFactory"];
   private modelIoDir?: string;
@@ -398,6 +402,13 @@ export class AgentRuntime {
     this.modelCatalogPort = deps.modelCatalogPort;
     this.registry = deps.toolRegistry ?? createToolRegistry();
     this.workspaceRoot = this.workingDirectory;
+    // 护栏会话对象随 Runtime 创建、在 beginShutdown 释放（agent-guardrails.md 4.1）；五个开关全关时
+    // 不创建，executor 里没有可注入的对象，默认行为与旧版一致。token 水位每次调用现读消息历史。
+    this.agentGuardrail = createAgentGuardrailSessionIfEnabled(this.config.agentGuardrails, {
+      hasTool: (toolName) => this.registry.has(toolName),
+      getContextTokens: () =>
+        latestContextTokens(this.messageHistory.borrowReadOnlyRuntimeEntries()),
+    });
     // 必须先于工具装配：registerRuntimeBuiltInTools 的灰度门读的就是这个状态。
     this.dynamicWorkflowToolsActivated = resolveInitialDynamicWorkflowToolsActivated(this.config);
     const tooling = initializeRuntimeTooling(runtime, deps, sessionId);
@@ -605,6 +616,8 @@ export class AgentRuntime {
     // 同一条理由：会话在关，提醒钟不能再到点唤起一轮。
     this.workflowBlockedReminder.stop();
     this.subagentStallReminder?.dispose();
+    // 护栏的计数与提醒随之作废；硬护栏是纯判定，不依赖这份状态。
+    this.agentGuardrail?.dispose();
     // 关闭单个 session 后进程仍存活，
     // 因此必须先终止该 runtime 的 Extraction，不能只在超时后放弃等待。
     this.memoryExtractionScheduler?.shutdown();

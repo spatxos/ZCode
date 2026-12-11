@@ -129,7 +129,11 @@ import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { cn } from "@/components/lib/utils.js";
 import { useSelectDirectory } from "@/hooks/usePlatform.js";
 import { ServiceProvider, useServices } from "@/hooks/useServices.js";
-import { DEFAULT_APP_TOOL_SEARCH_MODE, type AppToolSearchMode } from "@zcode/shared";
+import {
+  type AgentGuardrailsSettings,
+  type AppToolSearchMode,
+  DEFAULT_APP_TOOL_SEARCH_MODE,
+} from "@zcode/shared";
 import { useSettings } from "@/hooks/useSettingService.js";
 import type { CreateTaskRequest, RemoteConnectionOpenPreference } from "@/app-shell/types.js";
 import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
@@ -148,6 +152,7 @@ import { useOptionalRemoteWorkspaceController } from "@/remote/useRemoteWorkspac
 import { AppearanceSectionContent } from "./settingsCodePreview.js";
 import type { SettingsSectionId } from "@/lib/settingsNavigation.js";
 import { requestPluginStoreOpen } from "@/lib/pluginStoreNavigation.js";
+import { AgentGuardrailsSettingsSection } from "@/settings/AgentGuardrailsSettingsSection.js";
 import {
   runUserAction,
   runUserActionAsync,
@@ -1114,6 +1119,12 @@ export function SettingsPage({
     },
     [updateSharedSettings],
   );
+  const handleAgentGuardrailsChange = useCallback(
+    async (agentGuardrails: AgentGuardrailsSettings) => {
+      await updateSharedSettings({ agentGuardrails });
+    },
+    [updateSharedSettings],
+  );
   const handleAskUserQuestionAutoResolutionEnabledChange = useCallback(
     async (enabled: boolean) => {
       await runSettingsActionAsync({
@@ -1937,43 +1948,49 @@ export function SettingsPage({
                               }
                             />
                           ) : activeSection === "agentBehavior" ? (
-                            <AgentBehaviorSectionContent
-                              toolSearchMode={toolSearchMode}
-                              onToolSearchModeChange={handleToolSearchModeChange}
-                              nativeSearchEnhancementsEnabled={nativeSearchEnhancementsEnabled}
-                              onNativeSearchEnhancementsEnabledChange={
-                                handleNativeSearchEnhancementsEnabledChange
-                              }
-                              totalTokensReminderEnabled={totalTokensReminderEnabled}
-                              onTotalTokensReminderEnabledChange={
-                                handleTotalTokensReminderEnabledChange
-                              }
-                              agentAlwaysBackgroundEnabled={agentAlwaysBackgroundEnabled}
-                              onAgentAlwaysBackgroundEnabledChange={
-                                handleAgentAlwaysBackgroundEnabledChange
-                              }
-                              messageStreamShowReasoning={messageStreamShowReasoning}
-                              messageStreamShowTodos={messageStreamShowTodos}
-                              zcodeInteractionBehavior={zcodeInteractionBehavior}
-                              askUserQuestionAutoResolutionEnabled={
-                                askUserQuestionAutoResolutionEnabled
-                              }
-                              modelIoFullRetentionEnabled={modelIoFullRetentionEnabled}
-                              onMessageStreamShowReasoningChange={
-                                handleMessageStreamShowReasoningChange
-                              }
-                              onMessageStreamShowTodosChange={handleMessageStreamShowTodosChange}
-                              onZCodeInteractionBehaviorChange={
-                                handleZCodeInteractionBehaviorChange
-                              }
-                              onAskUserQuestionAutoResolutionEnabledChange={
-                                handleAskUserQuestionAutoResolutionEnabledChange
-                              }
-                              onModelIoFullRetentionEnabledChange={
-                                handleModelIoFullRetentionEnabledChange
-                              }
-                              replyLanguage={sharedSettings?.replyLanguage}
-                            />
+                            <div className="space-y-4">
+                              <AgentBehaviorSectionContent
+                                toolSearchMode={toolSearchMode}
+                                onToolSearchModeChange={handleToolSearchModeChange}
+                                nativeSearchEnhancementsEnabled={nativeSearchEnhancementsEnabled}
+                                onNativeSearchEnhancementsEnabledChange={
+                                  handleNativeSearchEnhancementsEnabledChange
+                                }
+                                totalTokensReminderEnabled={totalTokensReminderEnabled}
+                                onTotalTokensReminderEnabledChange={
+                                  handleTotalTokensReminderEnabledChange
+                                }
+                                agentAlwaysBackgroundEnabled={agentAlwaysBackgroundEnabled}
+                                onAgentAlwaysBackgroundEnabledChange={
+                                  handleAgentAlwaysBackgroundEnabledChange
+                                }
+                                messageStreamShowReasoning={messageStreamShowReasoning}
+                                messageStreamShowTodos={messageStreamShowTodos}
+                                zcodeInteractionBehavior={zcodeInteractionBehavior}
+                                askUserQuestionAutoResolutionEnabled={
+                                  askUserQuestionAutoResolutionEnabled
+                                }
+                                modelIoFullRetentionEnabled={modelIoFullRetentionEnabled}
+                                onMessageStreamShowReasoningChange={
+                                  handleMessageStreamShowReasoningChange
+                                }
+                                onMessageStreamShowTodosChange={handleMessageStreamShowTodosChange}
+                                onZCodeInteractionBehaviorChange={
+                                  handleZCodeInteractionBehaviorChange
+                                }
+                                onAskUserQuestionAutoResolutionEnabledChange={
+                                  handleAskUserQuestionAutoResolutionEnabledChange
+                                }
+                                onModelIoFullRetentionEnabledChange={
+                                  handleModelIoFullRetentionEnabledChange
+                                }
+                                replyLanguage={sharedSettings?.replyLanguage}
+                              />
+                              <AgentGuardrailsSettingsSection
+                                agentGuardrails={sharedSettings?.agentGuardrails}
+                                onAgentGuardrailsChange={handleAgentGuardrailsChange}
+                              />
+                            </div>
                           ) : activeSection === "dataSync" ? (
                             isDesktop ? (
                               <DataSyncSection

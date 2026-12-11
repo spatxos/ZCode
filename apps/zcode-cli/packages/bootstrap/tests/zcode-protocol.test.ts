@@ -26,6 +26,7 @@ import {
   zcodeWorkspaceCancelGenerateTextResultSchema,
   zcodeWorkspacePresentationSchema,
   zcodeWorkspaceUpdateInteractionPreferencesResultSchema,
+  type AgentGuardrailsSettings,
   type ZCodeProtocolMessage,
   type ZCodeProtocolNotification,
 } from "@zcode/shared";
@@ -3986,6 +3987,47 @@ describe("ZCodeProtocolAgentServer", () => {
     } finally {
       await store.close();
     }
+  });
+
+  // Agent 执行硬护栏（agent-guardrails.md 2.2）：Host 下发的整块原样进入 Runtime 配置；Host 不下发时保持缺席。
+  it("passes agent guardrails from the Host into the runtime config", async () => {
+    const createdAppOptions: ZCodeAppOptions[] = [];
+    const enabledGuardrails: AgentGuardrailsSettings = {
+      blockSubagents: true,
+      blockChatterShellSearch: false,
+      consecutiveBashWarning: { enabled: true, thresholds: [3, 9] },
+      totalToolCallsWarning: { enabled: false, thresholds: [60, 120, 180] },
+      contextTokensWarning: { enabled: false, softThreshold: 200_000, hardThreshold: 280_000 },
+    };
+    let agentGuardrails: AgentGuardrailsSettings | undefined = enabledGuardrails;
+    const server = new ZCodeProtocolAgentServer({
+      createZCodeApp: (options) => {
+        createdAppOptions.push(options);
+        return createFakeApp(options);
+      },
+      cwd: workspace.workspacePath,
+      version: "test-version",
+    });
+    attachSessionRuntimePreferencesResponder(server, () => ({
+      nativeSearchEnhancementsEnabled: false,
+      agentGuardrails,
+    }));
+
+    await requestResult(server, {
+      id: 1,
+      method: zcodeProtocolMethods.sessionCreate,
+      params: { workspace },
+    });
+    agentGuardrails = undefined;
+    await requestResult(server, {
+      id: 2,
+      method: zcodeProtocolMethods.sessionCreate,
+      params: { workspace },
+    });
+
+    expect(createdAppOptions[0]?.runtimeConfig?.agentGuardrails).toEqual(enabledGuardrails);
+    // Host 不下发时字段缺席：Runtime 配置里不出现 agentGuardrails 键，CLI 按全部关闭处理。
+    expect(createdAppOptions[1]?.runtimeConfig).not.toHaveProperty("agentGuardrails");
   });
 
   // 远端 Host 同样持有子智能体快照：是否接入只看 Host 声明的能力，不按 workspace 身份排除远程。
@@ -8230,6 +8272,7 @@ function attachSessionRuntimePreferencesResponder(
     toolSearchMode?: "auto" | "local" | "off";
     totalTokensReminderEnabled?: boolean;
     agentAlwaysBackgroundEnabled?: boolean;
+    agentGuardrails?: AgentGuardrailsSettings;
     memoryEnabled?: boolean;
     subagentRuntimeConfigEnabled?: boolean;
     modelContextBudgetStrategy?: "legacy" | "preflight-v1";

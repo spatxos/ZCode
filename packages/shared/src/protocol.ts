@@ -7,7 +7,7 @@ import type { WorkspacePurpose } from "./workspacePurpose.js";
 import type { DynamicWorkflowMode } from "./dynamic-workflow-feature.js";
 import type { EmbeddedBrowserViewportPreference } from "./browser-use/command-metadata.js";
 import type { BrowserUseDefaultBrowser } from "./browser-use/backend.js";
-import type { AppToolSearchMode } from "./app-runtime-preferences.js";
+import type { AgentGuardrailsSettings, AppToolSearchMode } from "./app-runtime-preferences.js";
 
 // ── Domain types ──
 
@@ -387,6 +387,8 @@ export interface AppSettings {
   totalTokensReminderEnabled?: boolean;
   /** Agent 是否总在后台运行；新建或冷恢复时读取，已有 Runtime 保持原值。默认开启。 */
   agentAlwaysBackgroundEnabled?: boolean;
+  /** Agent 执行硬护栏与水位提醒；新建或冷恢复时读取，已有 Runtime 保持原值。缺省即全部关闭。 */
+  agentGuardrails?: AgentGuardrailsSettings;
   /** 新建或冷恢复 Session 是否启用 Memory；默认关闭。 */
   memoryEnabled?: boolean;
   /** Agent 回复语言（自由文本，未设置时跟随对话语言）；只由 Main 写入，见 docs/i18n/agent-reply-language.md。 */

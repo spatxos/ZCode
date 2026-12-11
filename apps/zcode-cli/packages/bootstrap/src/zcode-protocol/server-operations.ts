@@ -95,6 +95,7 @@ import {
   getConversationMessageProjectionPolicy,
   isRemoteWorkspaceIdentity,
   parseRemoteWorkspaceIdentity,
+  type AgentGuardrailsSettings,
   type AppToolSearchMode,
   type ZCodeAutomationBotDeliveryTarget,
   type ZCodeSessionCreateParams,
@@ -208,6 +209,8 @@ interface SessionStartupPreferences {
   toolSearchMode: AppToolSearchMode;
   totalTokensReminderEnabled: boolean;
   agentAlwaysBackgroundEnabled: boolean;
+  /** Agent 执行硬护栏与水位提醒；旧 Host 缺席即全部关闭。 */
+  agentGuardrails?: AgentGuardrailsSettings;
   resolveInitialBashShellSelection: () => Promise<ExecutionShellSelection | undefined>;
 }
 
@@ -3768,6 +3771,7 @@ async function resolveSessionStartupPreferences(
       toolSearchMode: source.parent.toolSearchMode,
       totalTokensReminderEnabled: source.parent.totalTokensReminderEnabled,
       agentAlwaysBackgroundEnabled: source.parent.agentAlwaysBackgroundEnabled,
+      agentGuardrails: source.parent.agentGuardrails,
       resolveInitialBashShellSelection: async () => inheritedShellSelection,
     };
   }
@@ -3794,6 +3798,7 @@ async function resolveSessionStartupPreferences(
     toolSearchMode: runtimePreferences.toolSearchMode,
     totalTokensReminderEnabled: runtimePreferences.totalTokensReminderEnabled,
     agentAlwaysBackgroundEnabled: runtimePreferences.agentAlwaysBackgroundEnabled,
+    agentGuardrails: runtimePreferences.agentGuardrails,
     resolveInitialBashShellSelection: async () => {
       const executionPreferences = await requestSessionRuntimePreferences(
         context,
@@ -3918,6 +3923,10 @@ async function createRecord(
       nativeSearchEnhancementsEnabled: startupPreferences.nativeSearchEnhancementsEnabled,
       toolSearch: { mode: startupPreferences.toolSearchMode },
       totalTokensReminder: { enabled: startupPreferences.totalTokensReminderEnabled },
+      // Agent 执行硬护栏（agent-guardrails.md 2.2）：Host 不下发时不写这个键，Runtime 配置与旧版一致。
+      ...(startupPreferences.agentGuardrails
+        ? { agentGuardrails: startupPreferences.agentGuardrails }
+        : {}),
       // Agent 是否总在后台运行（07-subagent.md「ZCode 当前实现」）；bootstrap 合并 subagents 时保留其余字段。
       subagents: { alwaysBackground: startupPreferences.agentAlwaysBackgroundEnabled },
       modelContextBudgetStrategy: startupPreferences.modelContextBudgetStrategy,
@@ -4042,6 +4051,9 @@ async function createRecord(
     toolSearchMode: startupPreferences.toolSearchMode,
     totalTokensReminderEnabled: startupPreferences.totalTokensReminderEnabled,
     agentAlwaysBackgroundEnabled: startupPreferences.agentAlwaysBackgroundEnabled,
+    ...(startupPreferences.agentGuardrails
+      ? { agentGuardrails: startupPreferences.agentGuardrails }
+      : {}),
     ...(parentSessionId ? { parentSessionId } : {}),
     persistence: "persistence" in params ? (params.persistence ?? "immediate") : "immediate",
     protocolEventSequences: new Map(),

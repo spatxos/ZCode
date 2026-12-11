@@ -105,6 +105,7 @@ export class ToolExecutorImpl implements ToolExecutor {
       getMode: options.getMode ?? (() => options.mode ?? "build"),
       maxConcurrency: options.maxConcurrency ?? 10,
       hookRunner: options.hookRunner,
+      agentGuardrail: options.agentGuardrail,
     };
     this.backgroundTasks = new BackgroundTaskTracker(this.deps);
   }

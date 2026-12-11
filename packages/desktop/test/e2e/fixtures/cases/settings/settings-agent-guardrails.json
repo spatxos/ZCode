@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "caseName": "settings-agent-guardrails",
+  "spec": "./test/e2e/settings/agent/settings-agent-guardrails.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/settings/settings-agent-guardrails.json"
+  ],
+  "providerRequestPolicy": "none",
+  "fileFixtures": [],
+  "requests": []
+}

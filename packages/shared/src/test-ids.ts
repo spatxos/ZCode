@@ -429,6 +429,32 @@ export const TID_SETTINGS_AGENT_ALWAYS_BACKGROUND_SWITCH =
   "settings-agent-always-background-switch";
 /** 行为与工具中的 Agent 回复语言输入框 */
 export const TID_SETTINGS_REPLY_LANGUAGE_INPUT = "settings-reply-language-input";
+/** 行为与工具中的「拦截子代理调用」开关 */
+export const TID_SETTINGS_AGENT_GUARDRAILS_BLOCK_SUBAGENTS_SWITCH =
+  "settings-agent-guardrails-block-subagents-switch";
+/** 行为与工具中的「拦截纯搜读类 Shell 命令」开关 */
+export const TID_SETTINGS_AGENT_GUARDRAILS_BLOCK_CHATTER_SHELL_SEARCH_SWITCH =
+  "settings-agent-guardrails-block-chatter-shell-search-switch";
+/** 行为与工具中的「连续 Shell 调用」提醒开关与阈值输入框 */
+export const TID_SETTINGS_AGENT_GUARDRAILS_CONSECUTIVE_BASH_SWITCH =
+  "settings-agent-guardrails-consecutive-bash-switch";
+export const TID_SETTINGS_AGENT_GUARDRAILS_CONSECUTIVE_BASH_THRESHOLDS_INPUT =
+  "settings-agent-guardrails-consecutive-bash-thresholds-input";
+/** 行为与工具中的「累计工具调用」提醒开关与阈值输入框 */
+export const TID_SETTINGS_AGENT_GUARDRAILS_TOTAL_TOOL_CALLS_SWITCH =
+  "settings-agent-guardrails-total-tool-calls-switch";
+export const TID_SETTINGS_AGENT_GUARDRAILS_TOTAL_TOOL_CALLS_THRESHOLDS_INPUT =
+  "settings-agent-guardrails-total-tool-calls-thresholds-input";
+/** 行为与工具中的「上下文 Token」提醒开关与软/硬阈值输入框 */
+export const TID_SETTINGS_AGENT_GUARDRAILS_CONTEXT_TOKENS_SWITCH =
+  "settings-agent-guardrails-context-tokens-switch";
+export const TID_SETTINGS_AGENT_GUARDRAILS_CONTEXT_TOKENS_SOFT_INPUT =
+  "settings-agent-guardrails-context-tokens-soft-input";
+export const TID_SETTINGS_AGENT_GUARDRAILS_CONTEXT_TOKENS_HARD_INPUT =
+  "settings-agent-guardrails-context-tokens-hard-input";
+/** 行为与工具中的护栏「恢复默认值」按钮与校验失败提示 */
+export const TID_SETTINGS_AGENT_GUARDRAILS_RESET_BUTTON = "settings-agent-guardrails-reset-button";
+export const TID_SETTINGS_AGENT_GUARDRAILS_ERROR_ALERT = "settings-agent-guardrails-error-alert";
 /** 常规设置中的数据存储路径只读输入框 */
 export const TID_SETTINGS_DATA_BASE_DIR_INPUT = "settings-data-base-dir-input";
 /** 常规设置中的数据存储路径目录选择按钮 */

@@ -216,6 +216,9 @@ P0 使用一个统一 JSON 输出：
 Tool 执行路径：
 
 1. `ToolExecutor` 校验原始 input。
+   - 会话硬护栏（设置 `agentGuardrails`，默认关闭）在原始 input 校验并归一化之后、任何 Hook 之前评估：
+     命中即 deny，tool 不执行，不运行 `PreToolUse` 与权限，记录 tool error
+     （[Agent 执行硬护栏](agent-guardrails.md)）。
 2. `HookRunner.run(PreToolUse)`。
 3. 如果任何 hook 返回 deny，tool 不执行，记录 hook blocked 与 tool error。
 4. 如果 hook 返回 updatedInput，使用完整替代 input，并重新校验 schema。
@@ -232,6 +235,7 @@ Tool 执行路径：
 聚合规则：
 
 - deny/block > ask > allow > passthrough。
+- 会话硬护栏（默认关闭）的拦截先于所有 Hook 决定；它的水位提醒不参与决策，只是排在该调用 Hook 上下文之后的 `tool_hook_context` 附件（每条提醒各一条），未达阈值时不产生任何输出（[Agent 执行硬护栏](agent-guardrails.md)）。
 - 多个 `updatedInput` 时按执行顺序应用“最后一个有效完整替代 input”。如果后续校验失败，归因为 hook contract violation，tool 不执行。
 - 工具 Hook 的多个 `additionalContext` 按 hook 顺序保留为多条，不拼接。生命周期 Hook（`SessionStart` / `UserPromptSubmit` / `Stop`）仍把多条合成一条 `hook_context`，每条带 `#n` 编号。
 - 工具 Hook（`PreToolUse` / `PostToolUse` / `PostToolUseFailure`）的每条 context 写成

@@ -365,6 +365,9 @@ export function createDefaultSubagentPort(
             midConversationSystem: this.config.midConversationSystem,
             toolSearch: this.config.toolSearch,
             totalTokensReminder: this.config.totalTokensReminder,
+            // 执行护栏必须结构性继承：父会话拦着子代理、子代理却能照用，等于 Agent 工具成了绕过护栏的后门。
+            // 提醒状态不继承：子 Runtime 在自己的构造里建独立的护栏会话对象，从 0 起算。
+            agentGuardrails: this.config.agentGuardrails,
             bashShellSelection,
             // child 只复用父 runtime 已解析的 instructions snapshot；Project Context 仍不继承。
             currentDate: this.contextSourceSnapshot?.currentDate ?? this.config.currentDate,

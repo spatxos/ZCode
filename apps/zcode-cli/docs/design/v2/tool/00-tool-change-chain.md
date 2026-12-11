@@ -48,6 +48,18 @@ Agent 卡片的“执行失败”hover 仍只显示原文；只影响新产生�
   `PostToolUseFailure:<ToolName> hook additional context:`。tool_result 字节、`is_error`、`ToolCallResult` 事件和 UI 不变
   （hooks.md「失败的定义」）。
 
+## Agent 执行硬护栏与会话水位提醒（2026-12-09）
+
+只在工具执行链上加一道可配置的前置拦截，并在结果上追加提醒；工具 schema、描述、事件类型/字段、持久化与 UI/V4 投影不变，默认配置（全部关闭）下行为与字节完全不变。
+
+- 原因：用户需要一个开关来制止两类低效行为——把工作派给子代理、用一串碎步 Shell 命令做纯搜读；并在连续碎步、累计调用过多、上下文逼近上限时给模型一次提醒。现有权限策略与外部 Hook 能拦个别命令，但不是面向用户的会话级设置。
+- 链路：设置 `agentGuardrails`（`packages/shared/src/app-runtime-preferences.ts`）→ Host `resolveSessionRuntimePreferences`（任一开关打开时才下发）→ `zcodeSessionRuntimePreferencesResultSchema` → `SessionStartupPreferences` → Runtime 配置与会话记录。前台 executor 在入参归一化之后、`PreToolUse` 之前评估硬护栏，命中即返回 `PermissionDenied` 错误结果，消息以 `Blocked by the session guardrail (<规则名>)` 开头（规则名只存在于内部 CoreError 的 `context.source` / `context.guardrail`，结果错误与 `ToolCallError` 事件都不带，排查看 warn 日志 `event: "tool.call.guardrail_blocked"`）；水位提醒经 `ToolExecutionResult.hookAdditionalContexts` 进入既有 `tool_hook_context` 附件通道。
+- 默认不受影响：全部关闭时 Host 不下发字段、CLI 不创建护栏会话对象，executor 没有新增分支被执行。Memory 后台循环、project-memory 与 MCP App 授权路径（`authorizeAppTool`）的 executor 不接入护栏。
+- 外部 Hook 不受影响：`PreToolUse`/`PostToolUse`/`PostToolUseFailure` 的协议、匹配与输出不变；护栏拦截发生在 `PreToolUse` 之前，水位提醒排在该调用自己的 Hook 上下文之后。
+- 回归：core `agent-guardrails-rules.test.ts`（拦截/放行命令正反例）、`agent-guardrails-watermarks.test.ts`（各档一次、重置、会话隔离、销毁）、`agent-guardrails-executor.test.ts`（被拦截的调用不运行 Hook、权限与 handler；默认配置不变）、`agent-guardrails-runtime.test.ts`（会话对象随 Runtime 创建与释放、token 读数取自本 Runtime 的消息历史）；bootstrap `agent-guardrails-preferences.test.ts`（Schema 校验与协议字段）。
+- 落地状态（2026-12-09）：配置模型、Host 下发、CLI 接线到 Runtime 配置、executor 接线与 Runtime 装配均已完成，上面列出的测试文件均已存在；设置界面已实现，界面验收由 `docs/issues/agent-guardrails/04-settings-ui-acceptance.md` 跟踪。
+- 规则见 [Agent 执行硬护栏](../agent-guardrails.md)。
+
 ## 前台 Memory 写入移除路径豁免（2026-12-01）
 
 只改前台工具权限判定链路，工具 schema、描述、事件类型/字段、持久化与 UI/V4 投影不变。

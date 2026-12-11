@@ -1,6 +1,10 @@
 import type { ToolSearchExecutionContext, ToolSearchMode } from "@zcode/contracts";
 import type { SessionControlBinding } from "../tool/session-control/contract.js";
-import type { ExecutionState, RequestVerificationReason } from "@zcode/shared";
+import type {
+  AgentGuardrailsSettings,
+  ExecutionState,
+  RequestVerificationReason,
+} from "@zcode/shared";
 import type { GetAgentDefinitions, LoadAgentDefinitions } from "../subagent/definitions.js";
 import type { RuntimeInputPresentation, TurnExecutionModelFallbackReason } from "@zcode/contracts";
 /* eslint-disable max-lines -- Runtime 类型集中承载 core/runtime 对外结构，拆分需要单独迁移。 */
@@ -152,6 +156,8 @@ export interface AgentRuntimeConfig {
   targetCompletionVerification?: { enabled?: boolean };
   /** token 预算提醒；创建 runtime 时固定，缺省关闭（loop/meta-user-context.md）。 */
   totalTokensReminder?: { enabled?: boolean };
+  /** Agent 执行硬护栏与水位提醒（tool/guardrails）；创建 runtime 时固定，缺省即全部关闭。子运行时沿用父配置。 */
+  agentGuardrails?: AgentGuardrailsSettings;
   midConversationSystem?: {
     mode?: "auto" | "force";
   };

@@ -2,7 +2,11 @@ import type { ConfigResult } from "@zcode/adapters/config";
 import { GEN_UI_OUTPUT_ROOT_ENV } from "@zcode/shared/node";
 import { resolveInitialModelSelection, type ModelSelectionOptions } from "@zcode/provider";
 import { resolveBashTimeoutPolicy, type AgentProfile, type AgentRuntimeConfig } from "@zcode/core";
-import type { BuiltInSubagentModelSelectionOverrides, BuiltInSubagentName } from "@zcode/shared";
+import {
+  isAgentGuardrailsDisabled,
+  type BuiltInSubagentModelSelectionOverrides,
+  type BuiltInSubagentName,
+} from "@zcode/shared";
 import {
   type CollaborationMode,
   type HookConfigSource,
@@ -285,6 +289,8 @@ export function runtimeConfigLogContext(
     totalTokensReminder: runtimeConfig.totalTokensReminder?.enabled === true,
     // 评测时据此确认 Agent 是否总在后台运行（缺省开启）。
     agentAlwaysBackground: runtimeConfig.subagents?.alwaysBackground !== false,
+    // 评测时据此确认 Agent 执行护栏是否至少打开一项（缺省全关）。
+    agentGuardrailsActive: !isAgentGuardrailsDisabled(runtimeConfig.agentGuardrails),
     // 只在被改过（开发环境变量或 runtimeConfig）时出现，便于确认 ZCODE_SUBAGENT_STALL_NOTIFY_MS 生效值。
     ...(runtimeConfig.subagents?.backgroundStallNotifyMs !== undefined
       ? { subagentStallNotifyMs: runtimeConfig.subagents.backgroundStallNotifyMs }
