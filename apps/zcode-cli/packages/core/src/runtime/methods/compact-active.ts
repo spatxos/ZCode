@@ -26,10 +26,12 @@ import {
   traceContextToLogContext,
   buildCompactPrompt,
   buildCompactSummaryMessage,
+  buildCompactUserRequestsBlock,
   buildManualCompactBoundary,
   createCompactBoundaryId,
   getAutoCompactOutputReserveTokens,
   getUsageTotalTokens,
+  mergeCompactInstructions,
 } from "../deps.js";
 import type { SessionEvent, TraceContext } from "../deps.js";
 import {
@@ -77,6 +79,7 @@ import {
   type RuntimeMessageEntry,
 } from "../../agent/message-history.js";
 import { selectPersistedCompactTail } from "../helpers/compact-preservation.js";
+import { archiveCompactTranscript } from "../helpers/compact-transcript-archive.js";
 import {
   createCompactContextExceededFinishError,
   createCompactPromptTooLongError,
@@ -298,7 +301,12 @@ async function compactActiveConversationImpl(
           querySource: "compact",
         },
       });
-      const compactPrompt = buildCompactPrompt(customInstructions);
+      // 自动、手动、溢出恢复三条路径共用这一个合并点：配置的指令在前，手动的在后。
+      const mergedCustomInstructions = mergeCompactInstructions(
+        this.config.compact?.customInstructions,
+        customInstructions,
+      );
+      const compactPrompt = buildCompactPrompt(mergedCustomInstructions);
       let result: RuntimeModelTextResult;
       let compactPromptTooLongAttempts = 0;
       let stripMediaForSummary = false;
@@ -522,6 +530,9 @@ async function compactActiveConversationImpl(
           : undefined,
         restorePostCompactFiles(this, {
           abortSignal: options.abortSignal,
+          // 自动压缩带决策阈值；手动与溢出恢复不带，恢复入口按本次压缩用的模型现算。
+          autoCompactThreshold: options.autoCompactThreshold,
+          model: compactModel,
           preservedEntries,
           traceContext: modelTraceContext,
         }),
@@ -652,11 +663,24 @@ async function compactActiveConversationImpl(
       await this.appendEvent(modelCompleteEvent, modelTraceContext);
       events.push(modelCompleteEvent);
 
+      // 先归档、后持久化：持久化失败时轨迹里可能多一段，但不会出现「历史已经被压掉、轨迹里却没有」的空洞。
+      // 范围与边界里 summarizedMessageCount 的口径相同；归档被跳过或失败时为 undefined，摘要消息不带轨迹指针。
+      const transcript = await archiveCompactTranscript(this, {
+        entries: entriesToSummarize,
+        nowMs: this.now().getTime(),
+        traceContext: turnTraceContext,
+      });
+
       const summaryMessageId = createMessageId();
       const summaryMessageContent = buildCompactSummaryMessage(persistedSummary, {
         // 与 summary 之前的请求前公告用同一判定：保留段非空。
         preservedMessagesKept: preservedEntries.length > 0,
         suppressFollowup: true,
+        // 由程序列出被压缩历史里的用户请求并继承上一次的列表，不经模型转述（规格第 5 节）。
+        // 只进模型可见的摘要消息；UI 展示用的 persistedSummary 里没有这个区块。
+        userRequests: buildCompactUserRequestsBlock(entriesToSummarize),
+        // 轨迹回查指针：归档成功后才有，模型据此回查被压缩的原始对话。
+        ...(transcript ? { transcript } : {}),
       });
       const preservation = this.sessionStore
         ? await selectPersistedCompactTail({
@@ -692,7 +716,8 @@ async function compactActiveConversationImpl(
         ...discovery,
         autoCompactThreshold: options.autoCompactThreshold,
         compactReason,
-        customInstructions,
+        // 边界只记录本次是否带了指令：合并后的指令非空即为 true。
+        customInstructions: mergedCustomInstructions,
         lastSummarizedMessageId,
         phase,
         postCompactTokenCount: providerPostCompactTokenCount,

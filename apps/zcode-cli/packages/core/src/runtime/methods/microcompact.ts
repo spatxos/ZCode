@@ -99,6 +99,6 @@ function resolveLocalMicrocompactConfig(
     enabled: config.microcompact?.enabled === true,
     thresholdTokens:
       config.microcompact?.thresholdTokens ??
-      buildDefaultMicrocompactThreshold(fullCompactThreshold),
+      buildDefaultMicrocompactThreshold(fullCompactThreshold, config.microcompact?.thresholdRatio),
   };
 }

@@ -16,6 +16,11 @@ export const DEFAULT_MICROCOMPACT_IDLE_THRESHOLD_MINUTES = 60;
 export const DEFAULT_MICROCOMPACT_MIN_TOKEN_SAVINGS = 256;
 export const DEFAULT_MICROCOMPACT_THRESHOLD_RATIO = 0.9;
 export const DEFAULT_MICROCOMPACT_THRESHOLD_BUFFER_TOKENS = 2_000;
+// 可配置范围；越界回退各自的默认值。
+const MIN_MICROCOMPACT_THRESHOLD_RATIO = 0.3;
+const MAX_MICROCOMPACT_THRESHOLD_RATIO = 0.95;
+const MIN_MICROCOMPACT_KEEP_RECENT_TOOL_RESULTS = 1;
+const MAX_MICROCOMPACT_KEEP_RECENT_TOOL_RESULTS = 20;
 export const DEFAULT_MICROCOMPACT_COMPACTABLE_TOOLS = [
   "Read",
   "Bash",
@@ -31,7 +36,10 @@ export const DEFAULT_MICROCOMPACT_COMPACTABLE_TOOLS = [
 export interface LocalMicrocompactPolicyConfig {
   enabled?: boolean;
   thresholdTokens?: number;
+  /** 触发阈值占全量压缩阈值的比例，取值 0.3～0.95；缺省 0.9，越界回退 0.9。显式的 thresholdTokens 优先。 */
+  thresholdRatio?: number;
   idleThresholdMinutes?: number;
+  /** 触发后保留最近多少组工具结果（一次工具调用批量的结果算一组），取值 1～20；缺省 5，越界回退 5。 */
   keepRecentToolResults?: number;
   compactableToolNames?: readonly string[];
   clearErrorResults?: boolean;
@@ -74,8 +82,14 @@ interface ToolResultCandidate {
   toolCallId: string;
 }
 
-export function buildDefaultMicrocompactThreshold(autoCompactThreshold: number): number {
-  const ratioThreshold = Math.floor(autoCompactThreshold * DEFAULT_MICROCOMPACT_THRESHOLD_RATIO);
+// 修复原因：触发比例曾写死 0.9，紧贴全量压缩线，起不到提前清理的作用；现在优先用配置的比例，
+// 后半段的缓冲不变，所以不配置时与原来完全一致。
+export function buildDefaultMicrocompactThreshold(
+  autoCompactThreshold: number,
+  thresholdRatio?: number,
+): number {
+  const ratio = resolveMicrocompactThresholdRatio(thresholdRatio);
+  const ratioThreshold = Math.floor(autoCompactThreshold * ratio);
   const bufferThreshold = autoCompactThreshold - DEFAULT_MICROCOMPACT_THRESHOLD_BUFFER_TOKENS;
   return Math.max(0, Math.min(ratioThreshold, bufferThreshold));
 }
@@ -125,10 +139,10 @@ export function maybeLocalMicrocompactMessages<T extends LocalMicrocompactMessag
     };
   }
 
-  const keepCount =
-    positiveInt(config.keepRecentToolResults) ?? DEFAULT_MICROCOMPACT_KEEP_RECENT_TOOL_RESULTS;
-  const boundedKeepCount = Math.max(1, keepCount);
-  const clearGroupCount = Math.max(0, candidateGroups.length - boundedKeepCount);
+  // 修复原因：保留组数原来只兜 max(1, n) 的下限、没有上限，配置 0 当成 1、超过 20 照单保留；
+  // 现在限定 1～20，越界回退默认 5。
+  const keepCount = resolveKeepRecentToolResults(config.keepRecentToolResults);
+  const clearGroupCount = Math.max(0, candidateGroups.length - keepCount);
   if (clearGroupCount === 0) {
     return {
       decision: { estimatedTokenCount, reason: "nothing_to_clear", thresholdTokens, trigger },
@@ -283,6 +297,29 @@ function cloneContent(content: ModelMessageContent): ModelMessageContent {
     }
     return { ...block };
   }) as ModelMessageContent;
+}
+
+function resolveMicrocompactThresholdRatio(value: number | undefined): number {
+  if (
+    value === undefined ||
+    !Number.isFinite(value) ||
+    value < MIN_MICROCOMPACT_THRESHOLD_RATIO ||
+    value > MAX_MICROCOMPACT_THRESHOLD_RATIO
+  ) {
+    return DEFAULT_MICROCOMPACT_THRESHOLD_RATIO;
+  }
+  return value;
+}
+
+function resolveKeepRecentToolResults(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) {
+    return DEFAULT_MICROCOMPACT_KEEP_RECENT_TOOL_RESULTS;
+  }
+  const floored = Math.floor(value);
+  return floored >= MIN_MICROCOMPACT_KEEP_RECENT_TOOL_RESULTS &&
+    floored <= MAX_MICROCOMPACT_KEEP_RECENT_TOOL_RESULTS
+    ? floored
+    : DEFAULT_MICROCOMPACT_KEEP_RECENT_TOOL_RESULTS;
 }
 
 function positiveInt(value: number | undefined): number | undefined {

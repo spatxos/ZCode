@@ -12,6 +12,11 @@ export const AUTOCOMPACT_OUTPUT_RESERVE_CONTEXT_WINDOW_RATIO = 0.08;
 export const AUTOCOMPACT_BUFFER_TOKENS = 13_000;
 export const DEFAULT_AUTOCOMPACT_THRESHOLD_PERCENT = 100;
 export const MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES = 3;
+// 阈值覆盖项的合法范围；范围外、NaN、Infinity 一律视为未配置。
+const MIN_AUTOCOMPACT_THRESHOLD_PERCENT_OVERRIDE = 30;
+const MAX_AUTOCOMPACT_THRESHOLD_PERCENT_OVERRIDE = 100;
+const MIN_AUTOCOMPACT_THRESHOLD_TOKENS_OVERRIDE = 16_000;
+const MAX_AUTOCOMPACT_THRESHOLD_TOKENS_OVERRIDE = 1_000_000;
 
 export interface AutoCompactPolicyConfig {
   enabled?: boolean;
@@ -20,9 +25,16 @@ export interface AutoCompactPolicyConfig {
   modelContextBudgetStrategy?: "legacy" | "preflight-v1";
   summaryReserveTokens?: number;
   bufferTokens?: number;
+  /** 基础阈值的百分比，取值 30～100；越界视为未配置。 */
   thresholdPercentOverride?: number;
+  /** 固定 token 阈值，取值 16_000～1_000_000；与基础阈值取小，越界视为未配置。 */
+  thresholdTokensOverride?: number;
   maxConsecutiveFailures?: number;
   microcompact?: LocalMicrocompactPolicyConfig;
+  /** 自定义保留指令，由 Full Compact 合并进摘要请求（合并规则见 antigravity-style-compaction.md 6.5）。 */
+  customInstructions?: string;
+  /** false 时 Full Compact 不归档轨迹；缺省即开启（见 antigravity-style-compaction.md 4.5）。 */
+  archiveTranscript?: boolean;
 }
 
 export type AutoCompactTokenSource = "estimate" | "provider_usage";
@@ -87,9 +99,35 @@ export function getAutoCompactOutputReserveTokens(config: AutoCompactPolicyConfi
 }
 
 export function getAutoCompactThreshold(config: AutoCompactPolicyConfig = {}): number {
+  return applyAutoCompactThresholdOverrides(getAutoCompactBaseThreshold(config), config);
+}
+
+/** 不含覆盖项的基础阈值：有效上下文窗口减去 buffer。 */
+function getAutoCompactBaseThreshold(config: AutoCompactPolicyConfig): number {
   const effectiveContextWindow = getEffectiveContextWindowSize(config);
   const buffer = positiveInt(config.bufferTokens) ?? AUTOCOMPACT_BUFFER_TOKENS;
   return Math.max(0, effectiveContextWindow - buffer);
+}
+
+// 修复原因：thresholdPercentOverride 此前只声明不生效，固定 token 阈值也没有入口。自动压缩判定、
+// 微压缩阈值推导和遥测都读这个函数，所以两个覆盖项统一在这里生效，拿到的才是同一个有效阈值。
+function applyAutoCompactThresholdOverrides(base: number, config: AutoCompactPolicyConfig): number {
+  const percent = boundedOverride(
+    config.thresholdPercentOverride,
+    MIN_AUTOCOMPACT_THRESHOLD_PERCENT_OVERRIDE,
+    MAX_AUTOCOMPACT_THRESHOLD_PERCENT_OVERRIDE,
+  );
+  const tokens = boundedOverride(
+    config.thresholdTokensOverride,
+    MIN_AUTOCOMPACT_THRESHOLD_TOKENS_OVERRIDE,
+    MAX_AUTOCOMPACT_THRESHOLD_TOKENS_OVERRIDE,
+  );
+  // 两个覆盖项各自都不超过 base，有效阈值因此不会突破模型的有效窗口。
+  return Math.min(
+    base,
+    ...(percent === undefined ? [] : [Math.floor((base * percent) / 100)]),
+    ...(tokens === undefined ? [] : [tokens]),
+  );
 }
 
 export function shouldAutoCompact(input: {
@@ -104,8 +142,9 @@ export function shouldAutoCompact(input: {
   const contextWindow = positiveInt(config.contextWindow) ?? DEFAULT_COMPACT_CONTEXT_WINDOW;
   const effectiveContextWindow = getEffectiveContextWindowSize(config);
   const outputReserveTokens = Math.min(getAutoCompactOutputReserveTokens(config), contextWindow);
-  const threshold = getAutoCompactThreshold(config);
-  const thresholdPercent = DEFAULT_AUTOCOMPACT_THRESHOLD_PERCENT;
+  const base = getAutoCompactBaseThreshold(config);
+  const threshold = applyAutoCompactThresholdOverrides(base, config);
+  const thresholdPercent = effectiveThresholdPercent(base, threshold);
   const estimatedTokenCount = estimateMessageTokens(input.messages);
   const tokenCount = input.tokenOverride?.tokenCount ?? estimatedTokenCount;
   const tokenSource = input.tokenOverride?.source ?? "estimate";
@@ -159,6 +198,19 @@ export function shouldAutoCompact(input: {
   }
 
   return { ...common, shouldCompact: true, reason: "above_threshold" };
+}
+
+/** 实际生效的百分比：有效阈值相对基础阈值的占比，四舍五入到 0～100；基础阈值为 0 时取 100。 */
+function effectiveThresholdPercent(base: number, threshold: number): number {
+  if (base <= 0) return DEFAULT_AUTOCOMPACT_THRESHOLD_PERCENT;
+  return Math.min(100, Math.max(0, Math.round((threshold / base) * 100)));
+}
+
+/** 范围内的有限数向下取整后返回；其余视为未配置。 */
+function boundedOverride(value: number | undefined, min: number, max: number): number | undefined {
+  if (value === undefined || !Number.isFinite(value)) return undefined;
+  const floored = Math.floor(value);
+  return floored >= min && floored <= max ? floored : undefined;
 }
 
 function positiveInt(value: number | undefined): number | undefined {

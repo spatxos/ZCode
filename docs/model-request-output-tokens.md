@@ -78,7 +78,7 @@ const compactThreshold = Math.max(0, inputWindow - 13_000);
 | 1M / 128K                  |                             80K |              907K |
 
 窗口不超过 262,500 时，8% 不超过 21K，阈值与旧算法相同。小于 21K 的输出上限原样保留。
-输入 `legacy` 或旧 percent override 也不改变该算法。
+输入 `legacy` 不改变该算法。基础阈值算出来之后，`thresholdPercentOverride` 按 `floor(基础阈值 × percent / 100)` 生效，`thresholdTokensOverride` 与基础阈值取小，两者同时存在时取小；越界、`NaN`、`Infinity` 视为未配置。基础阈值本身不变，见 [compact/antigravity-style-compaction.md](../apps/zcode-cli/docs/design/v2/compact/antigravity-style-compaction.md) 第 3.1 节。
 Auto Compact 的 token 来源、13K buffer、失败熔断和时间线语义不变。
 
 原因：reserve 曾固定为 21K，摘要输出固定封顶 20K。1M 窗口模型在约 96 万输入时才触发压缩，

@@ -90,6 +90,7 @@ import { browserCommandResultSchema } from "../browser-use/result.js";
 import {
   agentGuardrailsSettingsSchema,
   appToolSearchModeSchema,
+  contextCompactionSettingsSchema,
 } from "../app-runtime-preferences.js";
 import {
   integratedTerminalShellSelectionSchema,
@@ -2217,6 +2218,9 @@ export const zcodeSessionRuntimePreferencesResultSchema = z
     agentAlwaysBackgroundEnabled: z.boolean().default(true),
     // 旧 Host 缺席即全部关闭。Host 只在任一开关打开时下发：新 Host 的未知字段不在旧 CLI 的兼容回退里。
     agentGuardrails: agentGuardrailsSettingsSchema.optional(),
+    // 旧 Host 缺席即全默认，Runtime 配置与加入前一致。Host 只在取值不是全默认时下发：
+    // 新 Host 的未知字段不在旧 CLI 的兼容回退里。
+    contextCompaction: contextCompactionSettingsSchema.optional(),
     subagentRuntimeConfigEnabled: z.boolean().optional(),
     // 旧 Host 缺席即不注册 App 控制工具；只由 Host 装配能力声明。
     appControlEnabled: z.boolean().optional(),

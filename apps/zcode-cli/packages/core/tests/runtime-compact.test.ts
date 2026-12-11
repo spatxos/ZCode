@@ -43,6 +43,7 @@ import {
 } from "@zcode/contracts";
 import { createTestAgentRuntime } from "./test-agent-runtime.js";
 import { countContinuePrompts } from "./runtime-output-token-continuation-test-helpers.js";
+import { withoutUserRequests } from "./compact-test-utils.js";
 import {
   buildCompactPrompt,
   buildCompactSummaryMessage,
@@ -1029,7 +1030,10 @@ describe("AgentRuntime manual compact", () => {
     expect(postCompactContext).toContain("continue after compact");
     // 手动 /compact 不保留消息，摘要不带保留段尾注。
     expect(postCompactContext).not.toContain(PRESERVED_MESSAGES_NOTE);
-    expect(postCompactContext).not.toContain("first question about src/compact.ts");
+    // 旧原话按规格留在 User Requests 区块里（规格第 5 节），先剥离区块再断言旧历史没有被重放。
+    expect(withoutUserRequests(postCompactContext ?? "")).not.toContain(
+      "first question about src/compact.ts",
+    );
     expect(postCompactContext).not.toContain("normal response 1");
     expect(postCompactContext).not.toContain("scratch should be stripped");
     const compactModelRequest = events
@@ -1758,8 +1762,12 @@ describe("AgentRuntime manual compact", () => {
       .join("\n");
     expect(postResumeContext).toContain("Resume summary keeps packages/core/src/runtime.ts");
     expect(postResumeContext).toContain("continue after resume");
-    expect(postResumeContext).not.toContain("old request that should be summarized");
-    expect(postResumeContext).not.toContain("old detail that must not replay verbatim");
+    expect(withoutUserRequests(postResumeContext ?? "")).not.toContain(
+      "old request that should be summarized",
+    );
+    expect(withoutUserRequests(postResumeContext ?? "")).not.toContain(
+      "old detail that must not replay verbatim",
+    );
   });
 
   it("does not restore current todos as a post-compact reminder", async () => {
@@ -4162,7 +4170,7 @@ describe("AgentRuntime manual compact", () => {
       ]);
       expect(postCompactRequest).toContain("Auto retry summary preserves the second user request");
       expect(postCompactRequest).toContain("continue after auto compact retry");
-      expect(postCompactRequest).not.toContain(longPrompt);
+      expect(withoutUserRequests(postCompactRequest ?? "")).not.toContain(longPrompt);
     },
   );
 
@@ -4253,10 +4261,10 @@ describe("AgentRuntime manual compact", () => {
     expect(retryCompactContext).toContain("middle auto ptl setup");
     expect(retryCompactContext).not.toContain("latest auto ptl setup");
     expect(postCompactContext).toContain("Auto PTL summary covers earlier compact setup");
-    expect(postCompactContext).not.toContain("middle auto ptl setup");
+    expect(withoutUserRequests(postCompactContext ?? "")).not.toContain("middle auto ptl setup");
     expect(postCompactContext).toContain("latest auto ptl setup");
     expect(postCompactContext).toContain("pending request after auto ptl retry");
-    expect(postCompactContext).not.toContain("oldest auto ptl setup");
+    expect(withoutUserRequests(postCompactContext ?? "")).not.toContain("oldest auto ptl setup");
     expect(boundary).toMatchObject({
       keptMessageCount: 4,
       summarizedMessageCount: 7,
@@ -4374,7 +4382,9 @@ describe("AgentRuntime manual compact", () => {
     expect(retryCompactContext).toContain("middle auto empty length setup");
     expect(retryCompactContext).not.toContain("latest auto empty length setup");
     expect(postCompactContext).toContain("Auto empty length retry summary covers earlier setup");
-    expect(postCompactContext).not.toContain("middle auto empty length setup");
+    expect(withoutUserRequests(postCompactContext ?? "")).not.toContain(
+      "middle auto empty length setup",
+    );
     expect(postCompactContext).toContain("latest auto empty length setup");
     expect(postCompactContext).toContain("pending request after auto empty length retry");
   });
@@ -5039,13 +5049,17 @@ describe("AgentRuntime manual compact", () => {
     expect(compactRequest).not.toContain("trigger provider overflow");
     expect(compactRequest).toContain("second reactive compact setup");
     expect(postCompactRequest).toContain("Reactive summary keeps the latest overflow request");
-    expect(postCompactRequest).not.toContain("second reactive compact setup");
+    expect(withoutUserRequests(postCompactRequest ?? "")).not.toContain(
+      "second reactive compact setup",
+    );
     expect(postCompactRequest).toContain("normal response 2");
     expect(postCompactRequest).toContain("trigger provider overflow");
     expect(postCompactRequest).toContain(
       `Pick up the last task as if the break never happened.\n\n${PRESERVED_MESSAGES_NOTE}`,
     );
-    expect(postCompactRequest).not.toContain("first reactive compact setup");
+    expect(withoutUserRequests(postCompactRequest ?? "")).not.toContain(
+      "first reactive compact setup",
+    );
     expect(postCompactRequest).not.toContain("normal response 1");
   });
 
@@ -5129,7 +5143,7 @@ describe("AgentRuntime manual compact", () => {
     expect(postCompactRequest).toContain("fourth reactive gap setup");
     expect(postCompactRequest).toContain("normal response 4");
     expect(postCompactRequest).toContain("trigger reactive gap overflow");
-    expect(postCompactRequest).not.toContain("third reactive gap setup");
+    expect(withoutUserRequests(postCompactRequest ?? "")).not.toContain("third reactive gap setup");
   });
 
   it("does not preserve extra reactive groups when the initial gap is covered by the latest tail", async () => {
@@ -5482,7 +5496,7 @@ describe("AgentRuntime manual compact", () => {
     expect(postResumeContext).toContain("Auto summary covers the earlier setup only");
     expect(postResumeContext).toContain("normal response 2");
     expect(postResumeContext).toContain("pending user request after model-only context");
-    expect(postResumeContext).not.toContain("second summarized setup");
+    expect(withoutUserRequests(postResumeContext ?? "")).not.toContain("second summarized setup");
     expect(postResumeContext).toContain("model-only continuation before pending");
   });
 

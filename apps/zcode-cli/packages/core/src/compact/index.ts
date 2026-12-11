@@ -3,8 +3,12 @@ export {
   buildCompactSummaryMessage,
   formatCompactSummary,
   hasCompactSummaryBlock,
+  mergeCompactInstructions,
   selectCompactSummaryText,
 } from "./prompt.js";
+export { buildCompactUserRequestsBlock } from "./user-requests.js";
+export { resolveCompactPolicyConfig } from "./settings-mapping.js";
+export type { ContextCompactionSettingsInput } from "./settings-mapping.js";
 export {
   COMPACT_PROMPT_TOO_LONG_RETRY_MARKER,
   COMPACT_PROMPT_TOO_LONG_USER_MESSAGE,

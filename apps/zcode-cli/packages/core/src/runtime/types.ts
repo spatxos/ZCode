@@ -39,6 +39,7 @@ import type {
   CompactPhase,
   CompactReason,
   CompactTrigger,
+  CompactTranscriptPort,
   CollaborationMode,
   EmbeddedSearchBackend,
   Logger,
@@ -470,6 +471,11 @@ export interface AgentRuntimeDeps {
   modelCatalogPort?: ModelCatalogPort;
   runtimeTaskRegistry?: RuntimeTaskRegistry;
   artifactStore?: ToolArtifactStorePort;
+  /**
+   * Full Compact 归档轨迹的端口；宿主在会话创建时注入，缺席即不归档。
+   * core 只生成记录，不拼磁盘路径（见 antigravity-style-compaction.md 4.2）。
+   */
+  compactTranscript?: CompactTranscriptPort;
   sessionControl?: SessionControlBinding;
   automationPort?: AutomationPort;
   offPeakPort?: OffPeakPort;

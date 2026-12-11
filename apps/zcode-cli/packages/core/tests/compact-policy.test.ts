@@ -197,7 +197,9 @@ describe("auto compact policy", () => {
     });
   });
 
-  it("旧 percent override 不再改变统一算法", () => {
+  // 修复原因：这条曾断言 percent override 被忽略。覆盖项现在按基础阈值取百分比生效
+  // （docs/issues/antigravity-style-compaction/02-compaction-policy-overrides.md），legacy 入参仍不改变算法。
+  it("percent override 按基础阈值取百分比，legacy 入参不改变统一算法", () => {
     expect(
       getAutoCompactThreshold({
         contextWindow: 200_000,
@@ -205,7 +207,7 @@ describe("auto compact policy", () => {
         modelContextBudgetStrategy: "legacy",
         thresholdPercentOverride: 50,
       }),
-    ).toBe(166_000);
+    ).toBe(83_000);
   });
 
   it.each([

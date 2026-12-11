@@ -3845,6 +3845,38 @@ const zhCN: Record<string, string> = {
   "settings.agentGuardrailsResetToDefaults": "恢复默认值",
   "settings.agentGuardrailsEffectiveTiming":
     "对新会话及变更后恢复的会话生效；已在运行中的会话保持原设置，直到其被释放。",
+  "settings.contextCompaction": "上下文压缩",
+  "settings.contextCompactionAutoCompact": "自动压缩上下文",
+  "settings.contextCompactionAutoCompactDescription":
+    "上下文接近模型窗口上限时自动压缩对话。关闭后不再自动压缩，微压缩同时停用；上下文溢出时这一轮会直接报错，需要手动输入 /compact。",
+  "settings.contextCompactionThreshold": "自动压缩阈值",
+  "settings.contextCompactionThresholdDescription": "上下文用量按哪种口径接近上限时触发自动压缩。",
+  "settings.contextCompactionThresholdMode.default": "按模型窗口（默认）",
+  "settings.contextCompactionThresholdMode.percent": "按窗口百分比",
+  "settings.contextCompactionThresholdMode.tokens": "按固定 Token 数",
+  "settings.contextCompactionThresholdPercentLabel": "窗口百分比（%，30～100）",
+  "settings.contextCompactionThresholdTokensLabel": "Token 数（16,000～1,000,000）",
+  "settings.contextCompactionMicrocompact": "微压缩",
+  "settings.contextCompactionMicrocompactDescription":
+    "在全量压缩之前，按自动压缩阈值的比例提前触发，清理较早的 Read、Bash、Grep 等工具结果，只保留最近几组，减少全量压缩的次数。",
+  "settings.contextCompactionMicrocompactRatioLabel": "触发比例（0.3～0.95）",
+  "settings.contextCompactionMicrocompactKeepRecentLabel": "保留最近工具结果条数（1～20）",
+  "settings.contextCompactionArchive": "归档对话轨迹",
+  "settings.contextCompactionArchiveDescription":
+    "每次全量压缩前，把被压缩的对话归档到会话目录的 transcript.jsonl，并在摘要里留下路径，供 Agent 回查早期的接口、文件和原话。",
+  "settings.contextCompactionInstructions": "自定义保留指令",
+  "settings.contextCompactionInstructionsDescription":
+    "全量压缩时附加到摘要要求里，离开输入框时保存。手动 /compact 后面写的指令排在它之后，优先级更高。",
+  "settings.contextCompactionInstructionsPlaceholder":
+    "保留已提交 commit、跨文件约束、工作区脏文件清单与未完成项",
+  "settings.contextCompactionInvalidPercent": "窗口百分比须为 30～100 的整数，本次未保存。",
+  "settings.contextCompactionInvalidTokens": "Token 数须为 16,000～1,000,000 的整数，本次未保存。",
+  "settings.contextCompactionInvalidRatio": "触发比例须为 0.3～0.95 之间的数，本次未保存。",
+  "settings.contextCompactionInvalidKeepRecent": "保留条数须为 1～20 的整数，本次未保存。",
+  "settings.contextCompactionInvalidInstructions": "自定义保留指令最多 2000 个字符，本次未保存。",
+  "settings.contextCompactionResetToDefaults": "恢复默认值",
+  "settings.contextCompactionEffectiveTiming":
+    "对新会话及变更后恢复的会话生效；已在运行中的会话保持原设置，直到其被释放。",
   "settings.replyLanguage": "回复语言",
   "settings.replyLanguageDescription": "Agent 用这个语言回复。留空时跟随对话语言。",
   "settings.replyLanguagePlaceholder": "例如：简体中文、English、日本語",

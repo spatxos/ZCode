@@ -1,7 +1,13 @@
 import { join, resolve } from "node:path";
 import { traceContextToLogContext, type TraceContext } from "@zcode/contracts";
-import type { ReadFileStateEntry, ReadFileStateMap } from "../deps.js";
+import {
+  getAutoCompactThreshold,
+  type Model,
+  type ReadFileStateEntry,
+  type ReadFileStateMap,
+} from "../deps.js";
 import type { AgentRuntimeInternal } from "../internal.js";
+import { resolveAutoCompactPolicyConfig } from "../methods/model-token-limits.js";
 import {
   systemReminderAttachmentEntry,
   type RuntimeAttachmentEntry,
@@ -28,6 +34,9 @@ export type { PostCompactFileRead } from "../../tool/handlers/read.js";
 const POST_COMPACT_MAX_FILES = 5;
 const POST_COMPACT_MAX_FILE_TOKENS = 5_000;
 const POST_COMPACT_MAX_TOTAL_TOKENS = 50_000;
+// 总预算随自动压缩阈值走：占比 0.25，最低 8_000，最高仍不超过 50_000。
+const POST_COMPACT_MIN_TOTAL_TOKENS = 8_000;
+const POST_COMPACT_TOTAL_TOKENS_THRESHOLD_RATIO = 0.25;
 const POST_COMPACT_RESTORE_SOURCE_TOOLS = new Set(["Read", "Write", "Edit"]);
 const SKIPPED_FILE_READ: PostCompactFileRead = { type: "skipped" };
 
@@ -39,10 +48,50 @@ export interface PostCompactFileRestore {
 }
 
 /**
+ * 补回文件的总预算：max(8000, min(50000, floor(autoCompactThreshold × 0.25)))。
+ * 修复原因：总预算曾写死 50_000，阈值调低后刚压完就被回填一大半，很快再次撞线。
+ * 拿不到阈值（未传、非有限数或不大于 0）时保持 50_000。
+ * 规则见 docs/design/v2/compact/antigravity-style-compaction.md 3.3。
+ */
+export function resolvePostCompactMaxTotalTokens(autoCompactThreshold: number | undefined): number {
+  if (
+    autoCompactThreshold === undefined ||
+    !Number.isFinite(autoCompactThreshold) ||
+    autoCompactThreshold <= 0
+  ) {
+    return POST_COMPACT_MAX_TOTAL_TOKENS;
+  }
+  return Math.max(
+    POST_COMPACT_MIN_TOTAL_TOKENS,
+    Math.min(
+      POST_COMPACT_MAX_TOTAL_TOKENS,
+      Math.floor(autoCompactThreshold * POST_COMPACT_TOTAL_TOKENS_THRESHOLD_RATIO),
+    ),
+  );
+}
+
+/**
+ * 本次压缩生效的自动压缩阈值，供文件恢复预算使用。
+ * 自动压缩传入决策阈值；手动 /compact 与溢出恢复不传，按本次压缩用的模型和 Runtime 配置现算。
+ * 两者都拿不到时返回 undefined，预算回退 50_000。
+ */
+export function resolveFileRestoreAutoCompactThreshold(
+  runtime: Pick<AgentRuntimeInternal, "config">,
+  input: { autoCompactThreshold?: number | undefined; model?: Model | undefined },
+): number | undefined {
+  if (input.autoCompactThreshold !== undefined) return input.autoCompactThreshold;
+  return input.model
+    ? getAutoCompactThreshold(resolveAutoCompactPolicyConfig(runtime, input.model))
+    : undefined;
+}
+
+/**
  * compaction 补回文件：按时间从新到旧选文件，重读磁盘上的当前内容。
  * 规则见 docs/design/v2/rewind-compact.md 的“文件恢复”。
  */
 export async function buildPostCompactFileRestore(input: {
+  /** 本次压缩生效的自动压缩阈值；没传 maxTotalTokens 时按它算总预算。 */
+  autoCompactThreshold?: number;
   excludedPaths?: readonly string[];
   maxFileTokens?: number;
   maxFiles?: number;
@@ -58,7 +107,8 @@ export async function buildPostCompactFileRestore(input: {
   workingDirectory?: string;
 }): Promise<PostCompactFileRestore> {
   const maxFileTokens = input.maxFileTokens ?? POST_COMPACT_MAX_FILE_TOKENS;
-  const maxTotalTokens = input.maxTotalTokens ?? POST_COMPACT_MAX_TOTAL_TOKENS;
+  const maxTotalTokens =
+    input.maxTotalTokens ?? resolvePostCompactMaxTotalTokens(input.autoCompactThreshold);
   const excludedKeys = new Set(
     [
       ...(input.excludedPaths ?? []),
@@ -104,12 +154,17 @@ export function restorePostCompactFiles(
   runtime: AgentRuntimeInternal,
   input: {
     abortSignal?: AbortSignal;
+    /** 自动压缩路径传入决策阈值；不传时按 model 和 Runtime 配置现算。 */
+    autoCompactThreshold?: number;
+    /** 本次压缩用的模型；autoCompactThreshold 缺席时用它现算阈值。 */
+    model?: Model;
     preservedEntries: readonly RuntimeMessageEntry[];
     traceContext: TraceContext;
   },
 ): Promise<PostCompactFileRestore> {
   const instructions = runtime.contextSourceSnapshot?.userInstructions;
   return buildPostCompactFileRestore({
+    autoCompactThreshold: resolveFileRestoreAutoCompactThreshold(runtime, input),
     excludedPaths: [
       resolveApprovedPlanFilePath({
         sessionId: runtime.sessionId,

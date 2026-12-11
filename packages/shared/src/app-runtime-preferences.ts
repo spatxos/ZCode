@@ -106,3 +106,57 @@ export function isAgentGuardrailsDisabled(config: AgentGuardrailsSettings | unde
     !config.contextTokensWarning.enabled
   );
 }
+
+// 九个字段都可选，缺席时按规格第 2 节补默认值；范围在 Schema 层校验，越界值整体拒绝。
+// 唯一不带 default 的是 microcompactThresholdRatio：缺省时运行时按 0.9，只有显式配置才生效（规格 9.2）。
+const contextCompactionSettingsObject = {
+  autoCompactEnabled: z.boolean().default(true),
+  autoCompactThresholdMode: z.enum(["default", "percent", "tokens"]).default("default"),
+  autoCompactThresholdPercent: z.number().int().min(30).max(100).default(85),
+  autoCompactThresholdTokens: z.number().int().min(16_000).max(1_000_000).default(140_000),
+  // 默认关闭，与运行时现状一致，理由见规格 9.6。
+  microcompactEnabled: z.boolean().default(false),
+  microcompactThresholdRatio: z.number().min(0.3).max(0.95).optional(),
+  microcompactKeepRecentToolResults: z.number().int().min(1).max(20).default(5),
+  archiveTranscriptOnCompact: z.boolean().default(true),
+  customCompactInstructions: z.string().max(2000).default(""),
+};
+
+/**
+ * 上下文压缩设置（apps/zcode-cli/docs/design/v2/compact/antigravity-style-compaction.md 第 2 节）。
+ * 整块读写：设置页提交的一定是完整对象，不做字段级合并；strict，未知字段整体拒绝。
+ * 全为默认值时映射出的 Runtime 配置为空，所以不下发与下发一个全默认的块等价。
+ */
+export const contextCompactionSettingsSchema = z.object(contextCompactionSettingsObject).strict();
+export type ContextCompactionSettings = z.output<typeof contextCompactionSettingsSchema>;
+
+export const DEFAULT_CONTEXT_COMPACTION: ContextCompactionSettings = {
+  autoCompactEnabled: true,
+  autoCompactThresholdMode: "default",
+  autoCompactThresholdPercent: 85,
+  autoCompactThresholdTokens: 140_000,
+  microcompactEnabled: false,
+  microcompactKeepRecentToolResults: 5,
+  archiveTranscriptOnCompact: true,
+  customCompactInstructions: "",
+};
+
+/**
+ * 字段缺席或九个字段全是默认值时为真。Host 据此决定是否下发字段，保证默认配置下协议字节与加入前完全一致。
+ * 逐字段与默认值比较；microcompactThresholdRatio 只有缺席算默认，显式写了值（哪怕是 0.9）就下发。
+ */
+export function isContextCompactionDefault(config: ContextCompactionSettings | undefined): boolean {
+  if (!config) return true;
+  return (
+    config.autoCompactEnabled &&
+    config.autoCompactThresholdMode === "default" &&
+    config.autoCompactThresholdPercent === DEFAULT_CONTEXT_COMPACTION.autoCompactThresholdPercent &&
+    config.autoCompactThresholdTokens === DEFAULT_CONTEXT_COMPACTION.autoCompactThresholdTokens &&
+    !config.microcompactEnabled &&
+    config.microcompactThresholdRatio === undefined &&
+    config.microcompactKeepRecentToolResults ===
+      DEFAULT_CONTEXT_COMPACTION.microcompactKeepRecentToolResults &&
+    config.archiveTranscriptOnCompact &&
+    config.customCompactInstructions === DEFAULT_CONTEXT_COMPACTION.customCompactInstructions
+  );
+}

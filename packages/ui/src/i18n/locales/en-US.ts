@@ -4131,6 +4131,44 @@ const enUS: Record<string, string> = {
   "settings.agentGuardrailsResetToDefaults": "Restore defaults",
   "settings.agentGuardrailsEffectiveTiming":
     "Applies to new sessions and to sessions restored after the change. Sessions that are already running keep their previous settings until they are released.",
+  "settings.contextCompaction": "Context compaction",
+  "settings.contextCompactionAutoCompact": "Auto-compact context",
+  "settings.contextCompactionAutoCompactDescription":
+    "Compacts the conversation when the context nears the model's window limit. When off, nothing is compacted automatically and micro-compact is off too: an overflowing turn fails until you run /compact yourself.",
+  "settings.contextCompactionThreshold": "Auto-compact threshold",
+  "settings.contextCompactionThresholdDescription":
+    "How context usage is measured against the limit before auto-compact triggers.",
+  "settings.contextCompactionThresholdMode.default": "Model window (default)",
+  "settings.contextCompactionThresholdMode.percent": "Percent of window",
+  "settings.contextCompactionThresholdMode.tokens": "Fixed token count",
+  "settings.contextCompactionThresholdPercentLabel": "Percent of window (%, 30 to 100)",
+  "settings.contextCompactionThresholdTokensLabel": "Tokens (16,000 to 1,000,000)",
+  "settings.contextCompactionMicrocompact": "Micro-compact",
+  "settings.contextCompactionMicrocompactDescription":
+    "Before a full compaction is needed, triggers at a ratio of the auto-compact threshold and clears older Read, Bash and Grep results, keeping only the most recent groups, so full compactions happen less often.",
+  "settings.contextCompactionMicrocompactRatioLabel": "Trigger ratio (0.3 to 0.95)",
+  "settings.contextCompactionMicrocompactKeepRecentLabel": "Keep recent tool results (1 to 20)",
+  "settings.contextCompactionArchive": "Archive transcript",
+  "settings.contextCompactionArchiveDescription":
+    "Before each full compaction, archives the compacted conversation to transcript.jsonl in the session folder and leaves the path in the summary, so the agent can look up early interfaces, files and your original words.",
+  "settings.contextCompactionInstructions": "Custom retention instructions",
+  "settings.contextCompactionInstructionsDescription":
+    "Added to the summary requirements on full compaction. Saved when you leave the field. Instructions written after a manual /compact come later and take precedence.",
+  "settings.contextCompactionInstructionsPlaceholder":
+    "Keep the commits already made, cross-file constraints, the list of uncommitted files and unfinished work",
+  "settings.contextCompactionInvalidPercent":
+    "The percent of window must be an integer from 30 to 100. Nothing was saved.",
+  "settings.contextCompactionInvalidTokens":
+    "The token count must be an integer from 16,000 to 1,000,000. Nothing was saved.",
+  "settings.contextCompactionInvalidRatio":
+    "The trigger ratio must be a number from 0.3 to 0.95. Nothing was saved.",
+  "settings.contextCompactionInvalidKeepRecent":
+    "The keep count must be an integer from 1 to 20. Nothing was saved.",
+  "settings.contextCompactionInvalidInstructions":
+    "Custom retention instructions can be at most 2000 characters. Nothing was saved.",
+  "settings.contextCompactionResetToDefaults": "Restore defaults",
+  "settings.contextCompactionEffectiveTiming":
+    "Applies to new sessions and to sessions restored after the change. Sessions that are already running keep their previous settings until they are released.",
   "settings.replyLanguage": "Reply language",
   "settings.replyLanguageDescription":
     "The agent replies in this language. Leave empty to follow the conversation language.",

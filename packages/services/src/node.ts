@@ -412,6 +412,7 @@ import {
   buildServerRemoteWorkspaceIdentity,
   DEFAULT_APP_TOOL_SEARCH_MODE,
   isAgentGuardrailsDisabled,
+  isContextCompactionDefault,
   remoteHostIdFromWorkspaceIdentity,
 } from "@zcode/shared";
 import { SourceServerWorkspaceAliasRepo } from "./session/sourceServerWorkspaceAliasRepo.js";
@@ -2680,6 +2681,10 @@ export function createLocalServices(options: {
               ...(isAgentGuardrailsDisabled(settings.agentGuardrails)
                 ? {}
                 : { agentGuardrails: settings.agentGuardrails }),
+              // 全为默认值时不下发，默认配置下的协议字节与加入前完全一致（antigravity-style-compaction.md 7.1）。
+              ...(isContextCompactionDefault(settings.contextCompaction)
+                ? {}
+                : { contextCompaction: settings.contextCompaction }),
               memoryEnabled: settings.memoryEnabled === true,
               modelContextBudgetStrategy,
               // user-execution 只消费 Shell；共享默认策略是统一 result schema 的兼容占位，

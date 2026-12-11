@@ -2745,3 +2745,23 @@ exceptions:
     rule: unmanaged-new-file
     paths: [apps/zcode-cli/packages/core/src/tool/guardrails/rules.ts, apps/zcode-cli/packages/core/src/tool/guardrails/watermarks.ts, apps/zcode-cli/packages/core/src/tool/guardrails/session.ts, apps/zcode-cli/packages/core/src/tool/executor/guardrail-flow.ts]
     reason: Agent 执行硬护栏的规则判定、水位推进、会话对象与 executor 接入点（apps/zcode-cli/docs/design/v2/agent-guardrails.md 第 3～6 节）：规则与水位是 tool 目录内的纯函数，会话对象随 Runtime 创建与释放，executor 只在既有链路上多一个准入点，不新增 owner、协议或模块边界，接管整个 zcode-cli 未受管模块不在本次范围内。
+  - id: compact-user-requests-unmanaged-new-file
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/core/src/compact/user-requests.ts]
+    reason: 上下文压缩的 User Requests 区块（apps/zcode-cli/docs/design/v2/compact/antigravity-style-compaction.md 第 5 节）：compact 目录内的纯函数，从被压缩历史与上一条摘要正文生成区块，经 compact/index.ts 导出，由既有 buildCompactSummaryMessage 的可选入参接收；区块只进模型可见的摘要消息正文，不新增 owner、协议、持久化字段或模块边界，接管整个 zcode-cli 未受管模块不在本次范围内。
+  - id: compact-transcript-archive-unmanaged-new-file
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/contracts/src/interfaces/compact-transcript.port.ts, apps/zcode-cli/packages/core/src/runtime/helpers/compact-transcript-archive.ts]
+    reason: Full Compact 的轨迹归档端口与归档记录生成（apps/zcode-cli/docs/design/v2/compact/antigravity-style-compaction.md 第 4 节）：compact-transcript.port.ts 是 contracts 里与 tool-artifact-store.port.ts 同形的端口声明，compact-transcript-archive.ts 是 runtime/helpers 内把被摘要条目转成记录的纯函数加一个调用封装；core 只经端口交出记录，不拼磁盘路径、不落盘，由既有 compactActiveConversationImpl 在摘要消息构建前调用，不新增 owner、协议或模块边界，接管整个 zcode-cli 未受管模块不在本次范围内。
+  - id: compact-settings-mapping-unmanaged-new-file
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/core/src/compact/settings-mapping.ts]
+    reason: 上下文压缩设置到 Runtime 配置的映射（apps/zcode-cli/docs/design/v2/compact/antigravity-style-compaction.md 7.3）：compact 目录内的纯函数，把设置块 contextCompaction 映射成 AutoCompactPolicyConfig 的覆盖项，经 compact/index.ts 导出，由 bootstrap 在物化会话记录时调用；不新增 owner、协议或模块边界，接管整个 zcode-cli 未受管模块不在本次范围内。
+  - id: compact-transcript-host-unmanaged-new-file
+    rule: unmanaged-new-file
+    paths: [apps/zcode-cli/packages/bootstrap/src/app/compact-transcript-store.ts]
+    reason: Full Compact 轨迹归档端口的宿主实现（apps/zcode-cli/docs/design/v2/compact/antigravity-style-compaction.md 4.1～4.8）：app 目录内的 Node 文件实现，与 createNodeToolArtifactStore 同形，按会话 ID 分目录追加 JSONL，由既有 createZCodeApp 创建并作为 compactTranscript 端口交给 Runtime；不新增 owner、协议或模块边界，接管整个 zcode-cli 未受管模块不在本次范围内。
+  - id: context-compaction-settings-section-unmanaged-new-file
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/settings/ContextCompactionSettingsSection.tsx]
+    reason: 设置页「上下文压缩」分区（apps/zcode-cli/docs/design/v2/compact/antigravity-style-compaction.md 7.6），放在设置页既有分组目录并复用 SettingsRow 等控件；设置值由设置页经既有 useSettings 整块读写，范围校验用 packages/shared 的 contextCompactionSettingsSchema，压缩判定与归档都在 core，不在 UI。不新增 owner、协议或模块边界，接管整个 ui 未受管模块不在本次范围内。

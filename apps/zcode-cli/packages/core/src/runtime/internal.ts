@@ -40,6 +40,7 @@ import type {
   ToolRegistry,
   ContextBuilder,
   ContextBuildResult,
+  CompactTranscriptPort,
   PendingInputEditLock,
 } from "./deps.js";
 import type {
@@ -188,6 +189,8 @@ export interface AgentRuntimeInternal
   subagentStallReminder?: BackgroundSubagentStallClock;
   branchGeneration: number;
   artifactStore?: ToolArtifactStorePort;
+  /** Full Compact 归档轨迹的端口；缺席即不归档。 */
+  compactTranscript?: CompactTranscriptPort;
   executionPort?: ExecutionPort;
   fileSystemPort?: FileSystemPort;
   imageProcessorPort?: ImageProcessorPort;

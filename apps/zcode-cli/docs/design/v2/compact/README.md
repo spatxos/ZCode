@@ -8,6 +8,8 @@
 
 compact 阶段语义与 memory read/write path 的增量改造计划见 [compact-phase-memory-plan.md](./compact-phase-memory-plan.md)。
 
+Antigravity 风格压缩升级（降频、多轮零漂移、可配置）的实现契约见 [antigravity-style-compaction.md](./antigravity-style-compaction.md)（`L3`；实施票 02～09 已落地并提交，实现状态与验收结果见其第 0 节；阈值覆盖、摘要模板、轨迹归档和压缩设置项以它为准）。
+
 Compact 的目标不是简单减少 UI 中可见消息，而是在不丢失当前任务连续性的前提下，把模型可见上下文从“完整历史”切换为“断点 + 总结 + 必要恢复上下文”。因此它必须和 session、message chain、tool result、memory、hooks、rewind、file checkpoint、resume 和 trace 一起设计。
 
 ---
@@ -42,7 +44,7 @@ ZCode 保留这种顺序语义：先声明边界，再给 summary，再接原始
 
 Compact 至少需要三类触发路径。
 
-自动 compact：每轮模型请求前根据活跃上下文 token 估算判断。策略是给 summary 输出和后续请求预留 buffer，不等到真正满窗才 compact。ZCode 应把阈值策略做成配置化 policy，例如 `effectiveContextWindow - reservedOutputTokens - compactBufferTokens`，并记录阈值来源。
+自动 compact：每轮模型请求前根据活跃上下文 token 估算判断。策略是给 summary 输出和后续请求预留 buffer，不等到真正满窗才 compact。ZCode 应把阈值策略做成配置化 policy，例如 `effectiveContextWindow - reservedOutputTokens - compactBufferTokens`，并记录阈值来源。阈值覆盖项、微压缩触发比例和压缩后文件恢复预算的定稿见 [antigravity-style-compaction.md](./antigravity-style-compaction.md) 第 3 节。
 
 手动 compact：用户通过命令主动压缩当前上下文。手动 compact 可以附带 summary 指令，但不能绕过权限、hook、trace 和持久化流程。
 
@@ -98,6 +100,8 @@ Compact summary 应稳定覆盖这些信息：
 - 对后续 agent 有用的环境、权限、模式和工具状态。
 
 Summary prompt 可以要求模型先写内部分析块，但进入 post-compact context 的内容必须是清洗后的 summary。ZCode 不应把 summary agent 的草稿推回主上下文。
+
+七段式摘要模板、由程序生成的 User Requests 区块和 transcript 归档见 [antigravity-style-compaction.md](./antigravity-style-compaction.md) 第 4～6 节。
 
 ### 1.5 Microcompact 和 full compact 的边界
 
@@ -179,7 +183,7 @@ ZCode 对外应把 compact 描述为：
 - compact 后 UI 可以继续展示历史，但展示历史不等于模型仍能看到历史。
 - compact 后 rewind、resume 和 file checkpoint 的可用范围可能变化。
 
-手动 compact 应允许用户提供额外总结要求，例如“重点保留测试输出、文件路径、失败原因”。这些要求应进入 `PreCompact` 指令合并流程，并记录到 compact metadata 中。
+手动 compact 应允许用户提供额外总结要求，例如“重点保留测试输出、文件路径、失败原因”。这些要求应进入 `PreCompact` 指令合并流程，并记录到 compact metadata 中。与设置里配置的保留指令合并的规则见 [antigravity-style-compaction.md](./antigravity-style-compaction.md) 第 6.5 节。
 
 ### 2.2 对 SDK / TUI / CLI 的事件要求
 
@@ -218,6 +222,8 @@ ZCode 自有配置和环境变量必须使用 `ZCODE_` 前缀。
 - `compact.preserveRecentTokens`：session memory compact 或 partial compact 的最近上下文保留量。
 
 调试和运维 override 不声明环境变量入口，优先使用 config file、CLI/session override 或测试注入。新增 `ZCODE_` 环境变量必须先补齐 spec，明确用途、优先级、错误行为和测试覆盖。
+
+`autoCompactEnabled` 等压缩设置项已定稿为设置块 `contextCompaction`，字段表与透传链路见 [antigravity-style-compaction.md](./antigravity-style-compaction.md) 第 2、7 节。
 
 权限上，compact 自身通常不是危险操作，但它会触发 provider 请求、hook 执行、session 写入和可能的文件读取恢复附件。因此它的副作用范围至少包括 `network`、`workspace`、`session-storage` 和 `user-visible-state`。
 
@@ -263,7 +269,7 @@ Compact 的主要收益是降低 token 压力，但副作用是信息损失和�
 缓解要求：
 
 - summary prompt 必须强调用户显式要求、文件路径、错误修复和当前工作。
-- compact 结果要保留 transcript 路径或 artifact 引用，让 agent 能主动查旧历史。
+- compact 结果要保留 transcript 路径或 artifact 引用，让 agent 能主动查旧历史。落地契约见 [antigravity-style-compaction.md](./antigravity-style-compaction.md) 第 4 节。
 - 关键 tool result 应进入 artifact/storage，而不是只靠 summary。
 - compact 后第一轮应可观测，包括 token、cache、summary size、是否马上再次触发 compact。
 

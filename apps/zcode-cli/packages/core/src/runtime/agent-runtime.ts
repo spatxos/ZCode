@@ -58,6 +58,7 @@ import type {
   ModelCatalogPort,
   SubagentPort,
   ToolArtifactStorePort,
+  CompactTranscriptPort,
   ToolCallId,
   TraceContext,
   TurnSteerInput,
@@ -258,6 +259,7 @@ export class AgentRuntime {
   private subagentStallReminder?: BackgroundSubagentStallClock;
   private branchGeneration = 0;
   private artifactStore?: ToolArtifactStorePort;
+  private compactTranscript?: CompactTranscriptPort;
   private executionPort?: ExecutionPort;
   private fileSystemPort?: FileSystemPort;
   private imageProcessorPort?: ImageProcessorPort;
@@ -392,6 +394,7 @@ export class AgentRuntime {
     this.workflowBlockedReminder = createWorkflowBlockedReminder(runtime);
     this.subagentStallReminder = createSubagentStallReminder(runtime);
     this.artifactStore = deps.artifactStore;
+    this.compactTranscript = deps.compactTranscript;
     this.executionPort = deps.executionPort;
     this.fileSystemPort = deps.fileSystemPort;
     this.imageProcessorPort = deps.imageProcessorPort;

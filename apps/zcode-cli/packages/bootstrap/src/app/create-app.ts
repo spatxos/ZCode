@@ -79,6 +79,7 @@ import {
   resolveEffectiveLocale,
   resolveEffectiveConfigResult,
 } from "./app-config-options.js";
+import { createNodeCompactTranscriptStore } from "./compact-transcript-store.js";
 import {
   getCliStorageRoot,
   getModelIoDir,
@@ -550,6 +551,11 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
         rootDir: join(storageRoot, "cli", "artifacts"),
         videoCacheRootDir: join(storageRoot, "cli", "video-cache"),
       });
+    // Full Compact 的轨迹归档（antigravity-style-compaction.md 4.1）：与工具产物同一套目录约定，
+    // 落在 <storageRoot>/cli/transcripts/<sessionId>/transcript.jsonl。主会话与子代理共用这一个端口。
+    const compactTranscript = createNodeCompactTranscriptStore({
+      rootDir: join(storageRoot, "cli", "transcripts"),
+    });
     const imageProcessorPort = options.imageProcessorPort ?? createJimpImageProcessorAdapter();
     const messageEnabled = isMessageEnabled(options.env ?? process.env);
     const sessionMailboxPort =
@@ -1071,6 +1077,7 @@ export async function createZCodeApp(options: ZCodeAppOptions): Promise<ZCodeApp
       imageProcessorPort,
       pdfDocumentPort,
       artifactStore,
+      compactTranscript,
       contextSourcePort:
         options.contextSourcePort ?? createNodeContextSourceAdapter({ env: options.env }),
       // 会话的 skill 端口读进程级实时目录：插件启停、新建删除 skill 在下一次普通请求生效。

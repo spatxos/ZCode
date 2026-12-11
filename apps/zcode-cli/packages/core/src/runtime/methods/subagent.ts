@@ -368,6 +368,9 @@ export function createDefaultSubagentPort(
             // 执行护栏必须结构性继承：父会话拦着子代理、子代理却能照用，等于 Agent 工具成了绕过护栏的后门。
             // 提醒状态不继承：子 Runtime 在自己的构造里建独立的护栏会话对象，从 0 起算。
             agentGuardrails: this.config.agentGuardrails,
+            // 压缩策略同样结构性继承（antigravity-style-compaction.md 7.3）：阈值覆盖、自定义指令、微压缩与归档
+            // 开关取自父会话；这份继承清单是逐项列举的，不写就回到默认策略。
+            compact: this.config.compact,
             bashShellSelection,
             // child 只复用父 runtime 已解析的 instructions snapshot；Project Context 仍不继承。
             currentDate: this.contextSourceSnapshot?.currentDate ?? this.config.currentDate,
@@ -454,6 +457,8 @@ export function createDefaultSubagentPort(
             ...childMcpAccess.deps,
             skillPort: childSkillPort,
             artifactStore: deps.artifactStore,
+            // 与 artifactStore 同样继承：子代理的 Full Compact 也归档，落在以子会话 ID 命名的轨迹文件里。
+            compactTranscript: deps.compactTranscript,
             appVersion: this.appVersion,
             eventSink: {
               onSessionEvent: async (event) => {

@@ -132,6 +132,7 @@ import { ServiceProvider, useServices } from "@/hooks/useServices.js";
 import {
   type AgentGuardrailsSettings,
   type AppToolSearchMode,
+  type ContextCompactionSettings,
   DEFAULT_APP_TOOL_SEARCH_MODE,
 } from "@zcode/shared";
 import { useSettings } from "@/hooks/useSettingService.js";
@@ -153,6 +154,7 @@ import { AppearanceSectionContent } from "./settingsCodePreview.js";
 import type { SettingsSectionId } from "@/lib/settingsNavigation.js";
 import { requestPluginStoreOpen } from "@/lib/pluginStoreNavigation.js";
 import { AgentGuardrailsSettingsSection } from "@/settings/AgentGuardrailsSettingsSection.js";
+import { ContextCompactionSettingsSection } from "@/settings/ContextCompactionSettingsSection.js";
 import {
   runUserAction,
   runUserActionAsync,
@@ -1125,6 +1127,12 @@ export function SettingsPage({
     },
     [updateSharedSettings],
   );
+  const handleContextCompactionChange = useCallback(
+    async (contextCompaction: ContextCompactionSettings) => {
+      await updateSharedSettings({ contextCompaction });
+    },
+    [updateSharedSettings],
+  );
   const handleAskUserQuestionAutoResolutionEnabledChange = useCallback(
     async (enabled: boolean) => {
       await runSettingsActionAsync({
@@ -1989,6 +1997,10 @@ export function SettingsPage({
                               <AgentGuardrailsSettingsSection
                                 agentGuardrails={sharedSettings?.agentGuardrails}
                                 onAgentGuardrailsChange={handleAgentGuardrailsChange}
+                              />
+                              <ContextCompactionSettingsSection
+                                contextCompaction={sharedSettings?.contextCompaction}
+                                onContextCompactionChange={handleContextCompactionChange}
                               />
                             </div>
                           ) : activeSection === "dataSync" ? (

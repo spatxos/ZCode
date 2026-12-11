@@ -18,6 +18,7 @@ import type { AccountProviderConfigSnapshot } from "@zcode/provider";
 import {
   zcodeProtocolErrorCodes,
   type AgentGuardrailsSettings,
+  type ContextCompactionSettings,
   type AppToolSearchMode,
   type ZCodeAutomationBotDeliveryTarget,
   type ZCodeDeliveryKind,
@@ -103,6 +104,8 @@ export interface ZCodeProtocolSessionRecord {
   agentAlwaysBackgroundEnabled: boolean;
   /** Agent 执行硬护栏与水位提醒（agent-guardrails.md 2.2）；缺席即全部关闭，fork 与旁路会话沿用父记录。 */
   agentGuardrails?: AgentGuardrailsSettings;
+  /** 上下文压缩设置（antigravity-style-compaction.md 第 2 节、7.3）；Host 不下发时缺席，fork 与旁路会话沿用父记录。 */
+  contextCompaction?: ContextCompactionSettings;
   modelContextBudgetStrategy: ZCodeModelContextBudgetStrategy;
   createdAt: number;
   deliveryKind?: ZCodeDeliveryKind;

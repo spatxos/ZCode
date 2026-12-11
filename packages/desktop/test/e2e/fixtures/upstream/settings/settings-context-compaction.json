@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "caseName": "settings-context-compaction",
+  "spec": "./test/e2e/settings/agent/manual-review/pending/settings-context-compaction.test.ts",
+  "fixtures": []
+}

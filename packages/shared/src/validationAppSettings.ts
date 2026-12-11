@@ -3,8 +3,10 @@ import { z } from "zod";
 import {
   agentGuardrailsSettingsSchema,
   appToolSearchModeSchema,
+  contextCompactionSettingsSchema,
   DEFAULT_AGENT_GUARDRAILS,
   DEFAULT_APP_TOOL_SEARCH_MODE,
+  DEFAULT_CONTEXT_COMPACTION,
 } from "./app-runtime-preferences.js";
 import { SUPPORTED_LOCALES, type AppSettings } from "./protocol.js";
 import { resolvePersistedUiLocale, resolvePersistedUiLocalePreference } from "./locale.js";
@@ -600,6 +602,11 @@ const appSettingsObjectSchema = z.object({
   agentGuardrails: agentGuardrailsSettingsSchema.default(() =>
     structuredClone(DEFAULT_AGENT_GUARDRAILS),
   ),
+  // 缺省即既有行为。旧设置文件没有这个字段时补齐；全为默认值时 Host 不下发
+  // （apps/zcode-cli/docs/design/v2/compact/antigravity-style-compaction.md 第 2 节、7.1）。
+  contextCompaction: contextCompactionSettingsSchema.default(() =>
+    structuredClone(DEFAULT_CONTEXT_COMPACTION),
+  ),
   onboardingOccupation: appSettingsOccupationSchema.nullish(),
   proactiveSuggestionsEnabled: z.boolean().optional(),
   memoryEnabled: z.boolean().default(false),
@@ -706,6 +713,7 @@ export const appSettingsPatchSchema = z.object({
   agentAlwaysBackgroundEnabled: z.boolean().optional(),
   // 整块读写：设置页一次提交完整对象，缺席表示本次不改。
   agentGuardrails: agentGuardrailsSettingsSchema.optional(),
+  contextCompaction: contextCompactionSettingsSchema.optional(),
   onboardingOccupation: z
     .enum([
       "office",

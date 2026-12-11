@@ -23,6 +23,7 @@ import {
   requestText,
   stopResult,
 } from "./runtime-output-token-continuation-test-helpers.js";
+import { withoutUserRequests } from "./compact-test-utils.js";
 import { createTestAgentRuntime } from "./test-agent-runtime.js";
 import { createTestSessionEventStore } from "./test-event-store.js";
 import { createTestModelFactory } from "./test-runtime-model.js";
@@ -273,7 +274,8 @@ describe("compact retained input persistence", () => {
         }
       }
       expect(request.messages.filter((message) => message.role === "tool")).toHaveLength(2);
-      expect(requestText(request.messages)).not.toContain("old setup one");
+      // 旧原话按规格留在 User Requests 区块里（规格第 5 节），先剥离区块再断言旧历史没有被重放。
+      expect(withoutUserRequests(requestText(request.messages))).not.toContain("old setup one");
     }
   });
 });

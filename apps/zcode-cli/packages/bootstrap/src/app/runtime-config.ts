@@ -291,6 +291,8 @@ export function runtimeConfigLogContext(
     agentAlwaysBackground: runtimeConfig.subagents?.alwaysBackground !== false,
     // 评测时据此确认 Agent 执行护栏是否至少打开一项（缺省全关）。
     agentGuardrailsActive: !isAgentGuardrailsDisabled(runtimeConfig.agentGuardrails),
+    // 评测时据此确认是否带上了压缩策略覆盖项（缺省没有，按运行时默认策略）。
+    contextCompactionConfigured: runtimeConfig.compact !== undefined,
     // 只在被改过（开发环境变量或 runtimeConfig）时出现，便于确认 ZCODE_SUBAGENT_STALL_NOTIFY_MS 生效值。
     ...(runtimeConfig.subagents?.backgroundStallNotifyMs !== undefined
       ? { subagentStallNotifyMs: runtimeConfig.subagents.backgroundStallNotifyMs }

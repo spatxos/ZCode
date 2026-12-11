@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "caseName": "settings-context-compaction",
+  "spec": "./test/e2e/settings/agent/manual-review/pending/settings-context-compaction.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/settings/settings-context-compaction.json"
+  ],
+  "providerRequestPolicy": "none",
+  "fileFixtures": [],
+  "requests": []
+}

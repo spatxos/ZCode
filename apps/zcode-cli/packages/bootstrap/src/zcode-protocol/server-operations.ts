@@ -32,6 +32,7 @@ import {
   repairPersistedRemoteSessionPaths,
   resolveRemoteWorkspaceExecutionPath,
   type TurnAttachment,
+  resolveCompactPolicyConfig,
 } from "@zcode/core";
 import {
   CoreErrorType,
@@ -96,6 +97,7 @@ import {
   isRemoteWorkspaceIdentity,
   parseRemoteWorkspaceIdentity,
   type AgentGuardrailsSettings,
+  type ContextCompactionSettings,
   type AppToolSearchMode,
   type ZCodeAutomationBotDeliveryTarget,
   type ZCodeSessionCreateParams,
@@ -211,6 +213,8 @@ interface SessionStartupPreferences {
   agentAlwaysBackgroundEnabled: boolean;
   /** Agent 执行硬护栏与水位提醒；旧 Host 缺席即全部关闭。 */
   agentGuardrails?: AgentGuardrailsSettings;
+  /** 上下文压缩设置；旧 Host 缺席即全部按运行时默认。 */
+  contextCompaction?: ContextCompactionSettings;
   resolveInitialBashShellSelection: () => Promise<ExecutionShellSelection | undefined>;
 }
 
@@ -3772,6 +3776,7 @@ async function resolveSessionStartupPreferences(
       totalTokensReminderEnabled: source.parent.totalTokensReminderEnabled,
       agentAlwaysBackgroundEnabled: source.parent.agentAlwaysBackgroundEnabled,
       agentGuardrails: source.parent.agentGuardrails,
+      contextCompaction: source.parent.contextCompaction,
       resolveInitialBashShellSelection: async () => inheritedShellSelection,
     };
   }
@@ -3799,6 +3804,7 @@ async function resolveSessionStartupPreferences(
     totalTokensReminderEnabled: runtimePreferences.totalTokensReminderEnabled,
     agentAlwaysBackgroundEnabled: runtimePreferences.agentAlwaysBackgroundEnabled,
     agentGuardrails: runtimePreferences.agentGuardrails,
+    contextCompaction: runtimePreferences.contextCompaction,
     resolveInitialBashShellSelection: async () => {
       const executionPreferences = await requestSessionRuntimePreferences(
         context,
@@ -3894,6 +3900,8 @@ async function createRecord(
   // automation-port 需要读取「本会话」的实时 model/mode/thought；record 在 app 之后才建。
   // 用可变持有者做惰性绑定：CronCreate 在 turn 中调用 create() 时 record 早已就绪。
   let ownSessionRecord: ZCodeProtocolSessionRecord | undefined;
+  // 设置块映射成 Runtime 的 compact 覆盖项（antigravity-style-compaction.md 7.3）；全为默认值时为 undefined。
+  const compactPolicy = resolveCompactPolicyConfig(startupPreferences.contextCompaction);
   const app = await createWorkspaceZCodeApp(context, workspace, {
     env: context.deps.env,
     eventStore,
@@ -3927,6 +3935,8 @@ async function createRecord(
       ...(startupPreferences.agentGuardrails
         ? { agentGuardrails: startupPreferences.agentGuardrails }
         : {}),
+      // 旧 Host 不下发、或映射结果为空时不写这个键，Runtime 配置与改动前一致。
+      ...(compactPolicy ? { compact: compactPolicy } : {}),
       // Agent 是否总在后台运行（07-subagent.md「ZCode 当前实现」）；bootstrap 合并 subagents 时保留其余字段。
       subagents: { alwaysBackground: startupPreferences.agentAlwaysBackgroundEnabled },
       modelContextBudgetStrategy: startupPreferences.modelContextBudgetStrategy,
@@ -4053,6 +4063,9 @@ async function createRecord(
     agentAlwaysBackgroundEnabled: startupPreferences.agentAlwaysBackgroundEnabled,
     ...(startupPreferences.agentGuardrails
       ? { agentGuardrails: startupPreferences.agentGuardrails }
+      : {}),
+    ...(startupPreferences.contextCompaction
+      ? { contextCompaction: startupPreferences.contextCompaction }
       : {}),
     ...(parentSessionId ? { parentSessionId } : {}),
     persistence: "persistence" in params ? (params.persistence ?? "immediate") : "immediate",

@@ -455,6 +455,36 @@ export const TID_SETTINGS_AGENT_GUARDRAILS_CONTEXT_TOKENS_HARD_INPUT =
 /** 行为与工具中的护栏「恢复默认值」按钮与校验失败提示 */
 export const TID_SETTINGS_AGENT_GUARDRAILS_RESET_BUTTON = "settings-agent-guardrails-reset-button";
 export const TID_SETTINGS_AGENT_GUARDRAILS_ERROR_ALERT = "settings-agent-guardrails-error-alert";
+/** 行为与工具中的「自动压缩上下文」开关 */
+export const TID_SETTINGS_CONTEXT_COMPACTION_AUTO_COMPACT_SWITCH =
+  "settings-context-compaction-auto-compact-switch";
+/** 行为与工具中的自动压缩阈值模式下拉与三个选项 */
+export const TID_SETTINGS_CONTEXT_COMPACTION_THRESHOLD_MODE_SELECT =
+  "settings-context-compaction-threshold-mode-select";
+export const TID_SETTINGS_CONTEXT_COMPACTION_THRESHOLD_MODE_OPTION =
+  "settings-context-compaction-threshold-mode-option";
+/** 行为与工具中的自动压缩阈值输入框：百分比只在按窗口百分比下显示，Token 数只在按固定 Token 数下显示 */
+export const TID_SETTINGS_CONTEXT_COMPACTION_THRESHOLD_PERCENT_INPUT =
+  "settings-context-compaction-threshold-percent-input";
+export const TID_SETTINGS_CONTEXT_COMPACTION_THRESHOLD_TOKENS_INPUT =
+  "settings-context-compaction-threshold-tokens-input";
+/** 行为与工具中的「微压缩」开关、触发比例与保留最近工具结果条数输入框 */
+export const TID_SETTINGS_CONTEXT_COMPACTION_MICROCOMPACT_SWITCH =
+  "settings-context-compaction-microcompact-switch";
+export const TID_SETTINGS_CONTEXT_COMPACTION_MICROCOMPACT_RATIO_INPUT =
+  "settings-context-compaction-microcompact-ratio-input";
+export const TID_SETTINGS_CONTEXT_COMPACTION_MICROCOMPACT_KEEP_RECENT_INPUT =
+  "settings-context-compaction-microcompact-keep-recent-input";
+/** 行为与工具中的「归档对话轨迹」开关与自定义保留指令多行输入框 */
+export const TID_SETTINGS_CONTEXT_COMPACTION_ARCHIVE_SWITCH =
+  "settings-context-compaction-archive-switch";
+export const TID_SETTINGS_CONTEXT_COMPACTION_INSTRUCTIONS_INPUT =
+  "settings-context-compaction-instructions-input";
+/** 行为与工具中压缩设置的「恢复默认值」按钮与校验失败提示 */
+export const TID_SETTINGS_CONTEXT_COMPACTION_RESET_BUTTON =
+  "settings-context-compaction-reset-button";
+export const TID_SETTINGS_CONTEXT_COMPACTION_ERROR_ALERT =
+  "settings-context-compaction-error-alert";
 /** 常规设置中的数据存储路径只读输入框 */
 export const TID_SETTINGS_DATA_BASE_DIR_INPUT = "settings-data-base-dir-input";
 /** 常规设置中的数据存储路径目录选择按钮 */
