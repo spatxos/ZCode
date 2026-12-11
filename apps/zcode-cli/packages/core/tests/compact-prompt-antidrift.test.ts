@@ -171,6 +171,8 @@ describe("compact prompt template", () => {
         "deployment boundaries",
         "how it is verified",
         "Carry these over from an earlier summary",
+        "do not re-transcribe global rules from the system prompt or AGENTS.md-style instruction files",
+        "reference such files by name at most",
       ],
     },
   ])("requires $heading to cover its content", ({ heading, details }) => {
@@ -195,6 +197,18 @@ describe("compact prompt template", () => {
     expect(prompt).toContain(
       "Keep the summary compact: do not paste full code snippets or long file contents into it — give a code location as the file path plus the symbol name or line range.",
     );
+  });
+
+  // 2026-12-11 压测发现：模型把每轮常驻注入的整篇全局 AGENTS.md 逐字抄进第 7 段，
+  // 摘要多出约 2,000 token 的纯重复；这条指示只允许按文件名引用常驻规则（票 11）。
+  it("keeps resident instruction files out of the commitments section", () => {
+    expect(prompt).toContain(
+      "Only include commitments the user stated in this conversation or that an earlier summary carried over",
+    );
+    expect(prompt).toContain(
+      "do not re-transcribe global rules from the system prompt or AGENTS.md-style instruction files, which are re-injected every turn",
+    );
+    expect(prompt).toContain("reference such files by name at most");
   });
 
   it("keeps the nine analysis steps and the fragments the existing prompt test pins", () => {

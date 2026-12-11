@@ -43,6 +43,10 @@
 **审阅后保留、没有处理的已知缺口**
 
 - 手动 `/compact` 的摘要请求超长时会丢掉最旧几轮，这些轮次不进摘要、轨迹和 User Requests 区块（4.5）。已立后续票 10，本版不改。
+
+**2026-12-11 压测后修订（票 11）**
+
+- 读取压测会话 `db.sqlite` 的压缩产物发现：摘要第 7 段把系统提示里每轮常驻注入的整篇全局 `AGENTS.md` 逐字抄录，约 2,000 token 的纯重复。第 7 段模板补「不重抄常驻规则」指示（6.2、6.3），其余段落与解析契约不动。票 11 见 `docs/issues/antigravity-style-compaction/11-commitments-no-resident-rules.md`。
 - 工作流的子运行体继承了 `compact` 配置，但没有注入归档端口，它的 Full Compact 不归档（7.3）。接上要改 5～6 个 workflow 文件，没有立票。
 - 删除会话不清理 `transcripts` 目录（4.1）。要不要清理没有定，列在票 09 的手工核对清单 M15。
 
@@ -321,12 +325,13 @@ A transcript of the earlier conversation is archived at: <path> (<N> turns archi
 | 4   | `Errors & Fixes`                     | 遇到的报错、根因、已经验证过的修复                                   |
 | 5   | `Active Context`                     | 正在改的文件、当前分支、**必须保留的工作区未提交脏文件**             |
 | 6   | `Next Steps`                         | 紧接着当前任务的下一步                                               |
-| 7   | `Commitments & Hard Constraints`     | 用户明确要求或禁止的事项、部署边界、验证标准                         |
+| 7   | `Commitments & Hard Constraints`     | 用户明确要求或禁止的事项、部署边界、验证标准；不重抄常驻注入的全局规则（2026-12-11 补） |
 
-两条必须写进模板的指示：
+三条必须写进模板的指示：
 
 1. **继承**：对话里已经有上一次压缩的摘要时，把它当作对话的一部分。尚未被取消或取代的约束、已经验证过的接口、必须保留的未提交文件清单，都要带进新摘要，不得静默丢弃。只有摘要之后的对话表明某一项已经不成立时才可以去掉，并且要在摘要里说明。
 2. **不粘贴源码**：摘要里不要粘贴大段源码或长文件内容。代码位置写成「文件路径 + 符号名或行号范围」。
+3. **不重抄常驻规则**（2026-12-11 压测后补，票 11）：第 7 段只记用户在本会话对话里明确提出、或由前次摘要继承的约束。系统提示与 `AGENTS.md` 类指令文件的内容每轮都会完整重新注入，把它们逐字抄进摘要只是重复占用上下文；最多按文件名引用，不抄原文。压测发现：模型曾把整篇全局 `AGENTS.md` 抄进第 7 段，摘要正文因此多出约 2,000 token 的纯重复。
 
 ### 6.3 规范文本
 
@@ -363,7 +368,7 @@ Your summary should include the following sections:
 4. Errors & Fixes: The errors that came up, their root cause, and the fix that was verified.
 5. Active Context: The files being worked on, the current branch, and the uncommitted dirty files in the working tree that must be kept.
 6. Next Steps: The next steps that directly continue the current task.
-7. Commitments & Hard Constraints: What the user explicitly required or forbade, deployment boundaries, and the standards the work must meet, including how it is verified. Carry these over from an earlier summary unless the conversation shows they no longer apply.
+7. Commitments & Hard Constraints: What the user explicitly required or forbade, deployment boundaries, and the standards the work must meet, including how it is verified. Carry these over from an earlier summary unless the conversation shows they no longer apply. Only include commitments the user stated in this conversation or that an earlier summary carried over — do not re-transcribe global rules from the system prompt or AGENTS.md-style instruction files, which are re-injected every turn; reference such files by name at most.
 
 Keep the summary compact: do not paste full code snippets or long file contents into it — give a code location as the file path plus the symbol name or line range.
 

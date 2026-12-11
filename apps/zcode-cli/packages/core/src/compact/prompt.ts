@@ -41,7 +41,7 @@ Your summary should include the following sections:
 4. Errors & Fixes: The errors that came up, their root cause, and the fix that was verified.
 5. Active Context: The files being worked on, the current branch, and the uncommitted dirty files in the working tree that must be kept.
 6. Next Steps: The next steps that directly continue the current task.
-7. Commitments & Hard Constraints: What the user explicitly required or forbade, deployment boundaries, and the standards the work must meet, including how it is verified. Carry these over from an earlier summary unless the conversation shows they no longer apply.
+7. Commitments & Hard Constraints: What the user explicitly required or forbade, deployment boundaries, and the standards the work must meet, including how it is verified. Carry these over from an earlier summary unless the conversation shows they no longer apply. Only include commitments the user stated in this conversation or that an earlier summary carried over — do not re-transcribe global rules from the system prompt or AGENTS.md-style instruction files, which are re-injected every turn; reference such files by name at most.
 
 Keep the summary compact: do not paste full code snippets or long file contents into it — give a code location as the file path plus the symbol name or line range.
 
