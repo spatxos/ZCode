@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "caseName": "settings-bash-idle-timeout",
+  "spec": "./test/e2e/settings/agent/settings-bash-idle-timeout.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/settings/settings-bash-idle-timeout.json"
+  ],
+  "providerRequestPolicy": "none",
+  "fileFixtures": [],
+  "requests": []
+}

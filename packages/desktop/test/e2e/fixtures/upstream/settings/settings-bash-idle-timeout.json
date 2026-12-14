@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "caseName": "settings-bash-idle-timeout",
+  "spec": "./test/e2e/settings/agent/settings-bash-idle-timeout.test.ts",
+  "fixtures": []
+}
