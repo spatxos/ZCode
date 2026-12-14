@@ -242,6 +242,7 @@ export class NodeExecutionAdapterResults extends NodeExecutionAdapterBase {
     stdout: ExecutionStreamResult;
     stderr: ExecutionStreamResult;
     timedOut: boolean;
+    idleTimedOut?: boolean;
     cancelled: boolean;
     pid?: number;
     exitCode?: number;
@@ -257,6 +258,7 @@ export class NodeExecutionAdapterResults extends NodeExecutionAdapterBase {
       stderr: args.stderr,
       durationMs: args.completedAt.getTime() - args.startedAt.getTime(),
       timedOut: args.timedOut,
+      ...(args.idleTimedOut ? { idleTimedOut: true } : {}),
       cancelled: args.cancelled,
       startedAt: args.startedAt,
       completedAt: args.completedAt,

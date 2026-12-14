@@ -202,8 +202,49 @@ export function formatTaskOutputModelContent(output: unknown): string {
     if (task.activity) {
       blocks.push(formatTaskActivity(task.activity));
     }
+    if (task.bash_activity) {
+      blocks.push(formatBashActivity(task.bash_activity));
+    }
   }
   return blocks.join("\n\n");
+}
+
+const BASH_ACTIVITY_STALL_HINT_THRESHOLD_MS = 60_000;
+
+/** 运行中后台 Bash 的输出活跃度与进程健康摘要，帮助模型判断是正常慢还是卡死/等锁。 */
+function formatBashActivity(activity: NonNullable<TaskOutputTask["bash_activity"]>): string {
+  const lines = [
+    "<bash_activity>",
+    `<last_output_at>${activity.last_output_at}</last_output_at>`,
+    `<no_output_for_ms>${Math.floor(activity.no_output_for_ms)}</no_output_for_ms>`,
+    `<output_bytes>${Math.floor(activity.output_bytes)}</output_bytes>`,
+  ];
+  if (activity.pid !== undefined) {
+    lines.push(`<pid>${activity.pid}</pid>`);
+  }
+  if (activity.process_count !== undefined) {
+    lines.push(`<process_count>${activity.process_count}</process_count>`);
+  }
+  if (activity.tree_rss_kb !== undefined) {
+    lines.push(`<tree_rss_kb>${Math.round(activity.tree_rss_kb)}</tree_rss_kb>`);
+  }
+  if (activity.tree_cpu_time_ms !== undefined) {
+    lines.push(`<tree_cpu_time_ms>${Math.round(activity.tree_cpu_time_ms)}</tree_cpu_time_ms>`);
+  }
+  if (activity.cpu_delta_ms !== undefined) {
+    lines.push(`<cpu_delta_ms>${Math.round(activity.cpu_delta_ms)}</cpu_delta_ms>`);
+  }
+  if (activity.tree_scope !== undefined) {
+    lines.push(`<tree_scope>${activity.tree_scope}</tree_scope>`);
+  }
+  const cpuProgressing = activity.cpu_delta_ms !== undefined && activity.cpu_delta_ms > 0;
+  if (activity.no_output_for_ms >= BASH_ACTIVITY_STALL_HINT_THRESHOLD_MS && !cpuProgressing) {
+    lines.push(
+      "<hint>No new output has been written for over 60s and no positive CPU growth was observed. Inspect the output file or process state to diagnose deadlock, lock wait, network hang, or pipe buffering, and consider stopping it with TaskStop instead of waiting another 600s.</hint>",
+    );
+  }
+  lines.push("</bash_activity>");
+  return lines.join("\n");
 }
 
 /** 运行中后台 Agent 的进展（与无进展提醒同一份事实），让模型判断是否卡住。 */

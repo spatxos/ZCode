@@ -164,6 +164,11 @@ export interface ExecutionRequest {
   env?: ExecutionEnvOverlay;
   stdin?: string | Uint8Array;
   timeoutMs?: number;
+  /**
+   * 可选的前台无输出静默保底阈值（毫秒）；仅作用于前台执行，显式后台与已转后台任务忽略。
+   * 缺省或 <= 0 表示关闭。
+   */
+  idleTimeoutMs?: number;
   outputLimit?: ExecutionOutputLimit;
   sandbox?: ExecutionSandboxPolicy;
   trace?: TraceContext;
@@ -204,6 +209,8 @@ export interface ExecutionResult {
   stderr: ExecutionStreamResult;
   durationMs: number;
   timedOut: boolean;
+  /** 前台命令因连续无输出触发静默保底超时终止时为 true，供 Bash 投影保留诊断文案。 */
+  idleTimedOut?: boolean;
   cancelled: boolean;
   startedAt: Date;
   completedAt: Date;
@@ -275,6 +282,18 @@ export interface BackgroundExecutionStartResult {
   stdoutPersistedOutputPath?: string;
 }
 
+export interface BackgroundBashActivitySnapshot {
+  lastOutputAt: Date;
+  noOutputForMs: number;
+  outputBytes: number;
+  pid?: number;
+  processCount?: number;
+  treeRssKb?: number;
+  treeCpuTimeMs?: number;
+  cpuDeltaMs?: number;
+  treeScope?: "direct_process" | "process_tree";
+}
+
 export interface BackgroundExecutionSnapshot {
   taskId: string;
   status: BackgroundExecutionStatus;
@@ -288,6 +307,8 @@ export interface BackgroundExecutionSnapshot {
   outputPath?: string;
   stderrPersistedOutputPath?: string;
   stdoutPersistedOutputPath?: string;
+  /** 运行中后台 Bash 的活跃度与进程健康快照（按需采样，供 TaskOutput 区分正常慢与真卡死）。 */
+  bashActivity?: BackgroundBashActivitySnapshot;
   result?: ExecutionResult;
   error?: ExecutionFailure;
 }

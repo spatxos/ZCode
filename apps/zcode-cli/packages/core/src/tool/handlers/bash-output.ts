@@ -45,9 +45,10 @@ export async function toBashOutput(
     ? (stdoutPersistedOutputPath ? result.stdout.bytes : 0) +
       (stderrPersistedOutputPath ? result.stderr.bytes : 0)
     : undefined;
-  // 硬超时的超时行按这次调用实际生效的超时格式化，不用 adapter 的通用文案（50ms、1.5s、2m）。
+  // 硬超时的超时行按这次调用实际生效的超时格式化，不用 adapter 的通用文案（50ms、1.5s、2m）；
+  // 但前台无输出静默保底超时需要保留 adapter 的诊断型错误文案（含静默时长、输出字节与进程摘要）。
   const failureMessage =
-    result.status === "timed_out" && options.timeoutMs !== undefined
+    result.status === "timed_out" && !result.idleTimedOut && options.timeoutMs !== undefined
       ? `Command timed out after ${formatBashTimeoutDuration(options.timeoutMs)}`
       : result.error?.message;
   const stderr = appendBashCwdStderrSuffix(

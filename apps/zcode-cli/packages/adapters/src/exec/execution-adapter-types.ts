@@ -1,4 +1,5 @@
 import type { SpawnOptions } from "node:child_process";
+import type { ProcessProbe } from "../device/process-probe.js";
 import type { BashFileOutput } from "./bash-file-output.js";
 import type { ZCodeToolExecResource } from "@zcode/shared";
 import type { NetworkEgressEnvPolicy } from "../network/subprocess-env.js";
@@ -21,6 +22,9 @@ export interface BackgroundTaskRecord extends BackgroundExecutionSnapshot {
   sessionId?: string;
   isBash: boolean;
   legacyOutputEncoding: string | null;
+  lastOutputBytes?: number;
+  lastOutputAt?: Date;
+  lastProbeCpuTimeMs?: number;
   completion: Promise<BackgroundExecutionSnapshot>;
   controller: AbortController;
   externalAbort?: () => void;
@@ -85,10 +89,14 @@ export interface NodeExecutionAdapterOptions {
   outputRootDir?: string;
   /** 仅 Bash 输出优先使用的临时父目录；不可用时复用 outputRootDir。 */
   bashOutputTempDir?: string;
+  /** 前台静默保底看门狗的轮询间隔上限（ms），默认 1000ms。 */
+  idleCheckIntervalMs?: number;
   maxPersistedOutputBytes?: number;
   network?: NetworkEgressEnvPolicy;
   platform?: NodeJS.Platform;
   processEnv?: NodeJS.ProcessEnv;
+  /** 可选注入的进程探针（单测确定性验证用）；生产默认按需复用 createProcessProbe。 */
+  processProbe?: Pick<ProcessProbe, "sampleProcessTrees" | "treeScope">;
   progressIntervalMs?: number;
   progressTailBytes?: number;
   progressThresholdMs?: number;
@@ -96,4 +104,4 @@ export interface NodeExecutionAdapterOptions {
 
 export type OutputPersistenceMode = "none" | "on_truncate" | "always";
 
-export type StopReason = "timeout" | "cancelled" | "output_limit";
+export type StopReason = "timeout" | "idle_timeout" | "cancelled" | "output_limit";

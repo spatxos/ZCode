@@ -558,6 +558,11 @@ function createExecutionRequest(
     env: { set: createBashSessionEnv(context) },
     captureCwdAfterSuccess: input.run_in_background ? undefined : true,
     timeoutMs: resolveBashTimeoutMs(input.timeout, timeoutPolicy),
+    ...(!input.run_in_background &&
+    timeoutPolicy.idleTimeoutMs !== undefined &&
+    timeoutPolicy.idleTimeoutMs > 0
+      ? { idleTimeoutMs: timeoutPolicy.idleTimeoutMs }
+      : {}),
     outputLimit: {
       maxInlineBytes: MAX_INLINE_OUTPUT_BYTES,
       maxBufferBytes: MAX_INLINE_OUTPUT_BYTES,

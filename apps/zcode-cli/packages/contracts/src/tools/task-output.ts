@@ -66,6 +66,21 @@ export const TaskOutputTaskSchema = z
       })
       .strict()
       .optional(),
+    /** 运行中后台 Bash 的输出活跃度与进程健康摘要，帮助模型区分正常慢命令与死锁/挂起。 */
+    bash_activity: z
+      .object({
+        last_output_at: z.string(),
+        no_output_for_ms: z.number(),
+        output_bytes: z.number(),
+        pid: z.number().optional(),
+        process_count: z.number().optional(),
+        tree_rss_kb: z.number().optional(),
+        tree_cpu_time_ms: z.number().optional(),
+        cpu_delta_ms: z.number().optional(),
+        tree_scope: z.enum(["direct_process", "process_tree"]).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 

@@ -37,10 +37,12 @@ export class NodeExecutionAdapterLifecycle extends NodeExecutionAdapterRun {
     const startedAt = new Date();
     const outputPaths =
       preparation && "result" in preparation ? {} : this.outputPathsForRequest(request);
-    const runRequest =
-      request.captureCwdAfterSuccess === true
-        ? { ...request, captureCwdAfterSuccess: undefined }
-        : request;
+    const runRequest: ExecutionRequest = {
+      ...request,
+      ...(request.captureCwdAfterSuccess === true ? { captureCwdAfterSuccess: undefined } : {}),
+      // 显式后台任务属于常驻/长跑工作，永不启用前台静默强杀。
+      idleTimeoutMs: undefined,
+    };
     if (runRequest !== request) {
       this.outputPathsByRequest.set(runRequest, outputPaths);
     }
@@ -135,6 +137,9 @@ export class NodeExecutionAdapterLifecycle extends NodeExecutionAdapterRun {
     const runRequest: ExecutionRequest = {
       ...request,
       timeoutMs: 0,
+      // 显式后台禁用静默保底；前台 auto_on_timeout 保留前台静默保底，触发时杀树而不转后台，
+      // 一旦先到 timeoutMs 转后台，onBackgrounded 会立刻注销前台静默看门狗。
+      idleTimeoutMs: lifecycle.mode === "auto_on_timeout" ? request.idleTimeoutMs : undefined,
       outputLimit: {
         ...request.outputLimit,
         killProcessOnPersistedLimit: false,
@@ -353,7 +358,18 @@ export class NodeExecutionAdapterLifecycle extends NodeExecutionAdapterRun {
 
   async getBackgroundTask(taskId: string): Promise<BackgroundExecutionSnapshot | undefined> {
     const record = this.backgroundTasks.get(taskId);
-    return record ? this.snapshot(record) : undefined;
+    if (!record) return undefined;
+    const baseSnapshot = this.snapshot(record);
+    if (record.isBash && record.status === "running") {
+      const bashActivity = await this.collectBackgroundBashActivity(record);
+      if (bashActivity) {
+        return {
+          ...baseSnapshot,
+          bashActivity,
+        };
+      }
+    }
+    return baseSnapshot;
   }
 
   async waitForBackgroundTask(

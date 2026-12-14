@@ -29,6 +29,31 @@ export async function projectBashTask(
     ? await projectBashSnapshot(snapshot, task, context, options)
     : await projectFallbackTaskFile(task.outputFile, options);
 
+  const bashActivity =
+    task.status === "running" && snapshot?.bashActivity
+      ? {
+          last_output_at: snapshot.bashActivity.lastOutputAt.toISOString(),
+          no_output_for_ms: Math.max(0, Math.floor(snapshot.bashActivity.noOutputForMs)),
+          output_bytes: Math.max(0, Math.floor(snapshot.bashActivity.outputBytes)),
+          ...(snapshot.bashActivity.pid !== undefined ? { pid: snapshot.bashActivity.pid } : {}),
+          ...(snapshot.bashActivity.processCount !== undefined
+            ? { process_count: snapshot.bashActivity.processCount }
+            : {}),
+          ...(snapshot.bashActivity.treeRssKb !== undefined
+            ? { tree_rss_kb: Math.round(snapshot.bashActivity.treeRssKb) }
+            : {}),
+          ...(snapshot.bashActivity.treeCpuTimeMs !== undefined
+            ? { tree_cpu_time_ms: Math.round(snapshot.bashActivity.treeCpuTimeMs) }
+            : {}),
+          ...(snapshot.bashActivity.cpuDeltaMs !== undefined
+            ? { cpu_delta_ms: Math.round(snapshot.bashActivity.cpuDeltaMs) }
+            : {}),
+          ...(snapshot.bashActivity.treeScope !== undefined
+            ? { tree_scope: snapshot.bashActivity.treeScope }
+            : {}),
+        }
+      : undefined;
+
   return {
     task_id: task.taskId,
     task_type: task.type,
@@ -37,6 +62,7 @@ export async function projectBashTask(
     output: projected.output,
     exitCode: snapshot?.result?.exitCode ?? task.exitCode ?? null,
     ...(projected.outputFile ? { outputFile: projected.outputFile } : {}),
+    ...(bashActivity ? { bash_activity: bashActivity } : {}),
   };
 }
 

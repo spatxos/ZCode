@@ -1,6 +1,8 @@
 export interface BashTimeoutPolicy {
   defaultTimeoutMs: number;
   maxTimeoutMs: number;
+  /** 可选前台无输出静默保底阈值（ms）；缺省或 <= 0 表示关闭，不误杀正常慢构建/测试。 */
+  idleTimeoutMs?: number;
 }
 
 export const DEFAULT_BASH_TIMEOUT_MS = 120_000;
@@ -17,6 +19,7 @@ export function resolveBashTimeoutPolicy(
   const defaultTimeoutMs =
     parsePositiveTimeout(env.BASH_DEFAULT_TIMEOUT_MS) ?? DEFAULT_BASH_TIMEOUT_MS;
   const configuredMaxTimeoutMs = parsePositiveTimeout(env.BASH_MAX_TIMEOUT_MS);
+  const idleTimeoutMs = parsePositiveTimeout(env.BASH_IDLE_TIMEOUT_MS);
 
   return {
     defaultTimeoutMs,
@@ -24,6 +27,7 @@ export function resolveBashTimeoutPolicy(
       configuredMaxTimeoutMs !== undefined
         ? Math.max(configuredMaxTimeoutMs, defaultTimeoutMs)
         : Math.max(DEFAULT_BASH_MAX_TIMEOUT_MS, defaultTimeoutMs),
+    ...(idleTimeoutMs !== undefined ? { idleTimeoutMs } : {}),
   };
 }
 

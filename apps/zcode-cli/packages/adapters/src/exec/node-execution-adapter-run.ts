@@ -1,15 +1,17 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { BashFileOutput } from "./bash-file-output.js";
 import { readCapturedCwd } from "./cwd-capture.js";
 import { defaultCwdDialect } from "./execution-command.js";
+import type { BashProcessHealthSummary } from "./node-execution-adapter-base.js";
 import { NodeExecutionAdapterProcess } from "./node-execution-adapter-process.js";
 import { resolveLegacyExecutionOutputEncoding } from "./outputEncoding.js";
 import {
   DEFAULT_TIMEOUT_MS,
   FORCE_EXIT_AFTER_KILL_MS,
   abortSignalReason,
+  formatTimeoutDuration,
   isBashMergedOutputRequest,
   isExpectedChildStdinClosureError,
   resolveDefaultOutputRootDir,
@@ -221,6 +223,8 @@ export class NodeExecutionAdapterRun extends NodeExecutionAdapterProcess {
     let cwdDialect: ExecutionShellDialect = defaultCwdDialect(this.platform);
     let cwdFilePath: string | undefined;
     let timedOut = false;
+    let idleTimedOut = false;
+    let idleTimeoutDiagnostic: string | undefined;
     let cancelled = false;
     let exited = false;
     let childClosed = false;
@@ -231,7 +235,19 @@ export class NodeExecutionAdapterRun extends NodeExecutionAdapterProcess {
     let forceExitTimer: NodeJS.Timeout | undefined;
     let progressTimer: NodeJS.Timeout | undefined;
     let timeoutTimer: NodeJS.Timeout | undefined;
+    let idleWatchTimer: NodeJS.Timeout | undefined;
+    const stopIdleWatch = () => {
+      if (!idleWatchTimer) return;
+      clearInterval(idleWatchTimer);
+      idleWatchTimer = undefined;
+    };
     const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const idleTimeoutMs =
+      request.idleTimeoutMs !== undefined &&
+      Number.isFinite(request.idleTimeoutMs) &&
+      request.idleTimeoutMs > 0
+        ? Math.floor(request.idleTimeoutMs)
+        : 0;
     let finishExit: (state: ExitState) => void = () => undefined;
     let finishResourceTelemetry: (state: ExitState) => void = () => undefined;
     // timeout 计时器在 spawn 后才启动（见下），spawn 前的停止只可能来自取消或 adapter 关闭。
@@ -277,8 +293,12 @@ export class NodeExecutionAdapterRun extends NodeExecutionAdapterProcess {
     requestStop = (reason: StopReason) => {
       if (executionSettled || stopRequested || (file && exited)) return;
       stopRequested = true;
+      stopIdleWatch();
       if (reason === "timeout") {
         timedOut = true;
+      } else if (reason === "idle_timeout") {
+        timedOut = true;
+        idleTimedOut = true;
       } else if (reason === "cancelled") {
         cancelled = true;
       } else {
@@ -369,8 +389,13 @@ export class NodeExecutionAdapterRun extends NodeExecutionAdapterProcess {
       };
       if (file) {
         watchBashLimit();
-        if (internalOptions.bashLifecycle)
-          internalOptions.bashLifecycle.onBackgrounded = watchBashLimit;
+        if (internalOptions.bashLifecycle) {
+          internalOptions.bashLifecycle.onBackgrounded = () => {
+            // 转后台后立即注销前台静默看门狗，避免与后台长任务和 watchLimit 冲突。
+            stopIdleWatch();
+            watchBashLimit();
+          };
+        }
         if (options.onEvent && !exited && !internalOptions.bashLifecycle?.isBackgrounded()) {
           file.watchProgress(
             this.progressTailBytes,
@@ -402,6 +427,64 @@ export class NodeExecutionAdapterRun extends NodeExecutionAdapterProcess {
       // timeout 较短时命令尚未启动就被判 timed_out；准备期间的取消与关闭仍由 stoppedBeforeSpawn 兜底。
       if (timeoutMs > 0) {
         timeoutTimer = setTimeout(() => requestStop("timeout"), timeoutMs);
+      }
+
+      // 独立的前台无输出静默保底看门狗：不依赖 watchProgress（有 onEvent/延迟门控），
+      // 也不复用 BashFileOutput.watchLimit（会被 stopWatching 清空）。
+      if (idleTimeoutMs > 0 && !internalOptions.bashLifecycle?.isBackgrounded()) {
+        let lastObservedBytes = 0;
+        let lastOutputChangeAt = Date.now();
+        let checkingIdle = false;
+        const checkIntervalMs = Math.min(
+          this.idleCheckIntervalMs,
+          Math.max(10, Math.floor(idleTimeoutMs / 4)),
+        );
+        idleWatchTimer = setInterval(() => {
+          if (checkingIdle) return;
+          if (
+            exited ||
+            stopRequested ||
+            executionSettled ||
+            internalOptions.bashLifecycle?.isBackgrounded()
+          ) {
+            stopIdleWatch();
+            return;
+          }
+          checkingIdle = true;
+          void (async () => {
+            const observedBytes = file
+              ? ((await stat(file.path).catch(() => undefined))?.size ?? lastObservedBytes)
+              : (stdout?.bytes ?? 0) + (stderr?.bytes ?? 0);
+            if (observedBytes > lastObservedBytes) {
+              lastObservedBytes = observedBytes;
+              lastOutputChangeAt = Date.now();
+              return;
+            }
+            const idleDurationMs = Date.now() - lastOutputChangeAt;
+            if (idleDurationMs < idleTimeoutMs) return;
+            stopIdleWatch();
+            const health = await this.sampleBashProcessHealth(spawnedChild.pid);
+            if (
+              exited ||
+              stopRequested ||
+              executionSettled ||
+              internalOptions.bashLifecycle?.isBackgrounded()
+            ) {
+              return;
+            }
+            idleTimeoutDiagnostic = formatBashIdleTimeoutMessage({
+              health,
+              idleMs: idleDurationMs,
+              outputBytes: lastObservedBytes,
+              pid: spawnedChild.pid,
+              thresholdMs: idleTimeoutMs,
+            });
+            requestStop("idle_timeout");
+          })().finally(() => {
+            checkingIdle = false;
+          });
+        }, checkIntervalMs);
+        idleWatchTimer.unref?.();
       }
 
       if (stdout && stderr) {
@@ -463,8 +546,15 @@ export class NodeExecutionAdapterRun extends NodeExecutionAdapterProcess {
         ? this.toFailure("spawn_error", exitState.error)
         : file && outputLimitExceeded
           ? { type: "output_limit" as const, message: "Command killed: output file exceeded 5GB" }
-          : (this.statusFailure(timedOut, cancelled, outputLimitExceeded, timeoutMs) ??
-            unexpectedStdinFailure);
+          : idleTimedOut
+            ? {
+                type: "timeout" as const,
+                message:
+                  idleTimeoutDiagnostic ??
+                  `Command produced no output for ${formatTimeoutDuration(idleTimeoutMs)} and was terminated.`,
+              }
+            : (this.statusFailure(timedOut, cancelled, outputLimitExceeded, timeoutMs) ??
+              unexpectedStdinFailure);
       const status = unexpectedStdinFailure ? "failed" : baseStatus;
       const resolvedCwd =
         status === "completed" && exitState.code === 0
@@ -480,6 +570,7 @@ export class NodeExecutionAdapterRun extends NodeExecutionAdapterProcess {
         stdout: stdoutResult,
         stderr: stderrResult,
         timedOut,
+        ...(idleTimedOut ? { idleTimedOut: true } : {}),
         cancelled,
         error: failure,
         resolvedCwd,
@@ -510,6 +601,7 @@ export class NodeExecutionAdapterRun extends NodeExecutionAdapterProcess {
         finishResourceTelemetry({ error: new Error("Execution ended before child exit") });
       executionSettled = true;
       file?.stopWatching();
+      stopIdleWatch();
       if (internalOptions.bashLifecycle) internalOptions.bashLifecycle.onBackgrounded = undefined;
       await file?.close();
       if (timeoutTimer) clearTimeout(timeoutTimer);
@@ -519,4 +611,30 @@ export class NodeExecutionAdapterRun extends NodeExecutionAdapterProcess {
       this.completeActiveExecution(executionId);
     }
   }
+}
+
+function formatBashIdleTimeoutMessage(input: {
+  health?: BashProcessHealthSummary;
+  idleMs: number;
+  outputBytes: number;
+  pid?: number;
+  thresholdMs: number;
+}): string {
+  const details: string[] = [
+    `output=${input.outputBytes}B`,
+    ...(input.pid !== undefined ? [`pid=${input.pid}`] : []),
+  ];
+  if (input.health) {
+    details.push(`alive_processes=${input.health.processCount}`);
+    details.push(`rss_kb=${Math.round(input.health.treeRssKb)}`);
+    if (input.health.treeCpuTimeMs !== undefined) {
+      details.push(`cpu_ms=${Math.round(input.health.treeCpuTimeMs)}`);
+    }
+  }
+  return (
+    `Command produced no new output for ${formatTimeoutDuration(input.idleMs)} ` +
+    `(idle fallback threshold ${formatTimeoutDuration(input.thresholdMs)}; ${details.join(", ")}) ` +
+    "and was terminated without moving to the background " +
+    "(possible deadlock, lock wait, network hang, interactive prompt, or non-TTY pipe buffering)."
+  );
 }

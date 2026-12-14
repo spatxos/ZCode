@@ -166,6 +166,19 @@ Blocked: standalone sleep 25. To wait for a condition, run an until-loop with ru
 - 不影响：短于 25 秒的前台 sleep、超时转后台（首个原始 token 为 `sleep` 的命令仍不进入超时转后台，见根目录
   `docs/bash-background-parity.md`）、硬超时、后台命令。
 
+### 运行态健康诊断与前台静默保底
+
+实际执行中的长耗时命令可分为三类，必须先区分真实原因与提供诊断可见性，再以宽松阈值兜底，不得用过短的无输出超时一刀切误杀正常编译或测试：
+
+1. **显式后台（`run_in_background: true`）**：常用于 dev server、watcher、长循环，永不启用静默强杀。
+2. **后台 `local_bash` 的 `TaskOutput` 运行态诊断（默认常开）**：
+   - `ExecutionPort.getBackgroundTask` 为运行中的后台 Bash 计算可选 `bashActivity`（唯一所有者为执行适配器）：基于输出文件 `stat` 与已观测字节增长刷新 `lastOutputAt` / `noOutputForMs` / `outputBytes`（尚无输出时以 `startedAt` 起算），并复用进程探针 `ProcessProbe` 按需采集一次轻量进程健康摘要（遵守 1 秒超时与 3 次连续失败熔断，Windows 仅使用 `tasklist` 不启动脚本宿主）。
+   - `TaskOutput` 对运行中 `local_bash` 透传 `bash_activity` 并在模型可见输出中附加 `<bash_activity>` 块（含 `last_output_at`、`no_output_for_ms`、`output_bytes`、可选进程数/RSS/CPU 及两次采样间 CPU 增量 `cpu_delta_ms`）。当 `no_output_for_ms >= 60000` 且未观测到正向 CPU 增量时，追加提示提醒模型检查输出文件/进程原因或主动 `TaskStop`，避免继续盲目阻塞等待 600s。
+3. **前台静默保底看门狗（可选，默认关闭）**：
+   - 由 `BashTimeoutPolicy.idleTimeoutMs`（环境变量 `BASH_IDLE_TIMEOUT_MS`，正整数开启，默认关闭；开启时建议配置宽松保底如 `300000`ms）控制，仅对非显式后台命令生效。
+   - 在执行层独立于 `watchProgress` 和 `watchLimit` 运行，按输出字节增长重置计时；命令进入 `onBackgrounded` 或 `onExit` 时立即注销，不与后台 `watchLimit` 冲突。
+   - 连续无新输出达到 `idleTimeoutMs` 时，直接清理前台 `auto_on_timeout` 转后台定时器、终止整个进程树，不转后台（防止僵尸进程锁死 Windows 文件并诱发 `TaskOutput` 连锁盲等），以 `status: "timed_out"`、`exitCode: 143`、`idleTimedOut: true` 返回已有尾部输出与包含已静默时长、输出字节数和进程摘要的诊断文案。
+
 ## Prompt 约束
 
 Bash prompt 对模型有几类强约束：

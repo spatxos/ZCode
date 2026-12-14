@@ -1,4 +1,6 @@
+import { stat } from "node:fs/promises";
 import { join } from "node:path";
+import { createProcessProbe, type ProcessProbe } from "../device/process-probe.js";
 import { resolveBashMaxOutputLength } from "./bash-output-policy.js";
 import { ShellInitSnapshotManager, cleanupStaleShellInitSnapshots } from "./shell-init-snapshot.js";
 import { OutputCollector, type AggregatePersistedOutputBudget } from "./output-collector.js";
@@ -21,11 +23,21 @@ import type {
   StopReason,
 } from "./execution-adapter-types.js";
 import type {
+  BackgroundBashActivitySnapshot,
   BackgroundExecutionSnapshot,
   ExecutionEvent,
   ExecutionRequest,
   ExecutionResult,
 } from "@zcode/contracts";
+
+export interface BashProcessHealthSummary {
+  processCount: number;
+  treeRssKb: number;
+  treeCpuTimeMs?: number;
+  treeScope: "direct_process" | "process_tree";
+}
+
+const DEFAULT_IDLE_CHECK_INTERVAL_MS = 1_000;
 
 export class NodeExecutionAdapterBase {
   protected readonly activeExecutions = new Map<string, ActiveExecutionRecord>();
@@ -39,6 +51,8 @@ export class NodeExecutionAdapterBase {
   protected readonly shellInitSnapshots = new ShellInitSnapshotManager();
 
   protected readonly outputPathsByRequest = new WeakMap<ExecutionRequest, ExecutionOutputPaths>();
+
+  private processProbeInstance?: Pick<ProcessProbe, "sampleProcessTrees" | "treeScope">;
 
   protected closePromise?: Promise<void>;
 
@@ -178,6 +192,11 @@ export class NodeExecutionAdapterBase {
     record.stderrTail = event.stderrTail;
     record.stdoutBytes = event.stdoutBytes;
     record.stdoutTail = event.stdoutTail;
+    const totalBytes = event.stdoutBytes + event.stderrBytes;
+    if (totalBytes > (record.lastOutputBytes ?? 0)) {
+      record.lastOutputBytes = totalBytes;
+      record.lastOutputAt = event.timestamp;
+    }
   }
 
   protected finalizeBackgroundTaskRecord(
@@ -217,6 +236,109 @@ export class NodeExecutionAdapterBase {
 
   protected get processEnv(): NodeJS.ProcessEnv {
     return this.options.processEnv ?? process.env;
+  }
+
+  protected get idleCheckIntervalMs(): number {
+    return Math.max(10, this.options.idleCheckIntervalMs ?? DEFAULT_IDLE_CHECK_INTERVAL_MS);
+  }
+
+  protected getProcessProbe(): Pick<ProcessProbe, "sampleProcessTrees" | "treeScope"> {
+    this.processProbeInstance ??=
+      this.options.processProbe ?? createProcessProbe({ platform: this.platform });
+    return this.processProbeInstance;
+  }
+
+  /**
+   * 按需采集一次轻量级进程健康摘要（受 ProcessProbe 1s 超时与 3 次连续失败熔断约束，
+   * Windows 仅使用 tasklist，不启脚本宿主）。失败返回 undefined，不影响主执行逻辑。
+   */
+  protected async sampleBashProcessHealth(
+    pid: number | undefined,
+  ): Promise<BashProcessHealthSummary | undefined> {
+    if (pid === undefined || !Number.isInteger(pid) || pid <= 0) return undefined;
+    try {
+      const probe = this.getProcessProbe();
+      const trees = await probe.sampleProcessTrees([pid]);
+      const samples = trees?.get(pid);
+      if (!samples || samples.length === 0) return undefined;
+      let treeRssKb = 0;
+      let treeCpuTimeMs = 0;
+      let hasCpuTime = false;
+      for (const sample of samples) {
+        treeRssKb += sample.rssKb;
+        if (sample.cpuTimeMs !== undefined) {
+          hasCpuTime = true;
+          treeCpuTimeMs += sample.cpuTimeMs;
+        }
+      }
+      return {
+        processCount: samples.length,
+        treeRssKb,
+        ...(hasCpuTime ? { treeCpuTimeMs } : {}),
+        treeScope: probe.treeScope,
+      };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * 为运行中后台 Bash 实时构造活跃度与进程健康快照（TaskOutput 唯一事实源）。
+   * 仅在查询时按需执行一次 stat + 轻量进程采样，不额外引入后台定时轮询。
+   */
+  protected async collectBackgroundBashActivity(
+    record: BackgroundTaskRecord,
+  ): Promise<BackgroundBashActivitySnapshot | undefined> {
+    if (!record.isBash || record.status !== "running") return undefined;
+    const nowMs = Date.now();
+    const startedAtMs = record.startedAt.getTime();
+    let observedBytes = record.lastOutputBytes ?? record.stdoutBytes ?? 0;
+    let lastOutputAt = record.lastOutputAt ?? record.startedAt;
+
+    if (record.outputPath) {
+      const fileStat = await stat(record.outputPath).catch(() => undefined);
+      if (fileStat) {
+        const clampedMtimeMs = Math.max(
+          startedAtMs,
+          Math.min(nowMs, Math.round(fileStat.mtimeMs)),
+        );
+        if (fileStat.size > observedBytes) {
+          observedBytes = fileStat.size;
+          lastOutputAt = new Date(clampedMtimeMs);
+          record.lastOutputBytes = observedBytes;
+          record.lastOutputAt = lastOutputAt;
+        } else if (record.lastOutputAt === undefined && fileStat.size > 0) {
+          lastOutputAt = new Date(clampedMtimeMs);
+          record.lastOutputBytes = fileStat.size;
+          record.lastOutputAt = lastOutputAt;
+        }
+      }
+    }
+
+    const health = await this.sampleBashProcessHealth(record.pid);
+    let cpuDeltaMs: number | undefined;
+    if (health?.treeCpuTimeMs !== undefined) {
+      if (record.lastProbeCpuTimeMs !== undefined) {
+        cpuDeltaMs = Math.max(0, health.treeCpuTimeMs - record.lastProbeCpuTimeMs);
+      }
+      record.lastProbeCpuTimeMs = health.treeCpuTimeMs;
+    }
+
+    return {
+      lastOutputAt,
+      noOutputForMs: Math.max(0, nowMs - lastOutputAt.getTime()),
+      outputBytes: observedBytes,
+      ...(record.pid !== undefined ? { pid: record.pid } : {}),
+      ...(health
+        ? {
+            processCount: health.processCount,
+            treeRssKb: health.treeRssKb,
+            ...(health.treeCpuTimeMs !== undefined ? { treeCpuTimeMs: health.treeCpuTimeMs } : {}),
+            ...(cpuDeltaMs !== undefined ? { cpuDeltaMs } : {}),
+            treeScope: health.treeScope,
+          }
+        : {}),
+    };
   }
 
   protected get progressIntervalMs(): number {
