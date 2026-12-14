@@ -107,6 +107,7 @@ import type {
 } from "@zcode/core";
 import type {
   BackgroundBashOutputResult,
+  BashIdleTimeoutSettings,
   SubagentRuntimeConfig,
   ZCodeModelOption,
   ZCodeToolExecResource,
@@ -166,6 +167,11 @@ export interface ZCodeAppOptions {
   version?: string;
   traceContext?: TraceContext;
   runtimeConfig?: ZCodeAppRuntimeConfigInput;
+  /**
+   * 前台 Bash 无输出静默保底的 App 设置块（04-bash.md「前台静默保底看门狗」）。
+   * 由 Host 在创建或冷恢复会话时读一次传入；独立 CLI 不传，静默阈值改由环境变量 BASH_IDLE_TIMEOUT_MS 决定。
+   */
+  bashIdleTimeout?: BashIdleTimeoutSettings;
   /**
    * stdio 协议模式的 agent 进程由 Electron host 拉起，模型服务需要看到 electron 来源。
    * 普通 CLI 不传，继续使用 cli 默认值。

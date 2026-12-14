@@ -160,3 +160,28 @@ export function isContextCompactionDefault(config: ContextCompactionSettings | u
     config.customCompactInstructions === DEFAULT_CONTEXT_COMPACTION.customCompactInstructions
   );
 }
+
+/**
+ * 前台 Bash 无输出静默保底（apps/zcode-cli/docs/design/v2/tool/04-bash.md「运行态健康诊断与前台静默保底」）。
+ * 整块读写：设置页提交的一定是完整对象，不做字段级合并；strict，未知字段整体拒绝。
+ * 默认关闭：关闭时 Host 不下发、CLI 不启用看门狗，行为与加入前完全一致。
+ * 阈值以秒为单位并限定在 30～3600：看门狗只看输出字节，非 TTY 管道/块缓冲会让正常命令长时间不落盘，
+ * 阈值过短会误杀正常编译或测试。
+ */
+const bashIdleTimeoutSettingsObject = {
+  enabled: z.boolean().default(false),
+  thresholdSeconds: z.number().int().min(30).max(3600).default(300),
+};
+
+export const bashIdleTimeoutSettingsSchema = z.object(bashIdleTimeoutSettingsObject).strict();
+export type BashIdleTimeoutSettings = z.output<typeof bashIdleTimeoutSettingsSchema>;
+
+export const DEFAULT_BASH_IDLE_TIMEOUT: BashIdleTimeoutSettings = {
+  enabled: false,
+  thresholdSeconds: 300,
+};
+
+/** 字段缺席或开关关闭时为真。Host 据此决定是否下发字段，保证默认配置下协议字节与加入前完全一致。 */
+export function isBashIdleTimeoutInactive(config: BashIdleTimeoutSettings | undefined): boolean {
+  return !config?.enabled;
+}

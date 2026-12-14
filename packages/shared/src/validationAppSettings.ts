@@ -3,9 +3,11 @@ import { z } from "zod";
 import {
   agentGuardrailsSettingsSchema,
   appToolSearchModeSchema,
+  bashIdleTimeoutSettingsSchema,
   contextCompactionSettingsSchema,
   DEFAULT_AGENT_GUARDRAILS,
   DEFAULT_APP_TOOL_SEARCH_MODE,
+  DEFAULT_BASH_IDLE_TIMEOUT,
   DEFAULT_CONTEXT_COMPACTION,
 } from "./app-runtime-preferences.js";
 import { SUPPORTED_LOCALES, type AppSettings } from "./protocol.js";
@@ -607,6 +609,11 @@ const appSettingsObjectSchema = z.object({
   contextCompaction: contextCompactionSettingsSchema.default(() =>
     structuredClone(DEFAULT_CONTEXT_COMPACTION),
   ),
+  // 缺省即关闭。旧设置文件没有这个字段时补齐；关闭时 Host 不下发
+  // （apps/zcode-cli/docs/design/v2/tool/04-bash.md「运行态健康诊断与前台静默保底」）。
+  bashIdleTimeout: bashIdleTimeoutSettingsSchema.default(() =>
+    structuredClone(DEFAULT_BASH_IDLE_TIMEOUT),
+  ),
   onboardingOccupation: appSettingsOccupationSchema.nullish(),
   proactiveSuggestionsEnabled: z.boolean().optional(),
   memoryEnabled: z.boolean().default(false),
@@ -714,6 +721,8 @@ export const appSettingsPatchSchema = z.object({
   // 整块读写：设置页一次提交完整对象，缺席表示本次不改。
   agentGuardrails: agentGuardrailsSettingsSchema.optional(),
   contextCompaction: contextCompactionSettingsSchema.optional(),
+  // 整块读写：设置页一次提交完整对象，缺席表示本次不改。
+  bashIdleTimeout: bashIdleTimeoutSettingsSchema.optional(),
   onboardingOccupation: z
     .enum([
       "office",

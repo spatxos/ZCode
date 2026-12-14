@@ -98,6 +98,7 @@ import {
   parseRemoteWorkspaceIdentity,
   type AgentGuardrailsSettings,
   type ContextCompactionSettings,
+  type BashIdleTimeoutSettings,
   type AppToolSearchMode,
   type ZCodeAutomationBotDeliveryTarget,
   type ZCodeSessionCreateParams,
@@ -215,6 +216,8 @@ interface SessionStartupPreferences {
   agentGuardrails?: AgentGuardrailsSettings;
   /** 上下文压缩设置；旧 Host 缺席即全部按运行时默认。 */
   contextCompaction?: ContextCompactionSettings;
+  /** 前台 Bash 无输出静默保底；旧 Host 缺席即关闭。 */
+  bashIdleTimeout?: BashIdleTimeoutSettings;
   resolveInitialBashShellSelection: () => Promise<ExecutionShellSelection | undefined>;
 }
 
@@ -3777,6 +3780,7 @@ async function resolveSessionStartupPreferences(
       agentAlwaysBackgroundEnabled: source.parent.agentAlwaysBackgroundEnabled,
       agentGuardrails: source.parent.agentGuardrails,
       contextCompaction: source.parent.contextCompaction,
+      bashIdleTimeout: source.parent.bashIdleTimeout,
       resolveInitialBashShellSelection: async () => inheritedShellSelection,
     };
   }
@@ -3805,6 +3809,7 @@ async function resolveSessionStartupPreferences(
     agentAlwaysBackgroundEnabled: runtimePreferences.agentAlwaysBackgroundEnabled,
     agentGuardrails: runtimePreferences.agentGuardrails,
     contextCompaction: runtimePreferences.contextCompaction,
+    bashIdleTimeout: runtimePreferences.bashIdleTimeout,
     resolveInitialBashShellSelection: async () => {
       const executionPreferences = await requestSessionRuntimePreferences(
         context,
@@ -3906,6 +3911,10 @@ async function createRecord(
     env: context.deps.env,
     eventStore,
     resume,
+    // 前台 Bash 无输出静默保底（04-bash.md）：Host 不下发时缺席，阈值回落到环境变量策略。
+    ...(startupPreferences.bashIdleTimeout
+      ? { bashIdleTimeout: startupPreferences.bashIdleTimeout }
+      : {}),
     additionalDirectories: params.additionalDirectories ?? startupPreferences.additionalDirectories,
     runtimeConfig: {
       mode: "mode" in params ? params.mode : undefined,
@@ -4066,6 +4075,9 @@ async function createRecord(
       : {}),
     ...(startupPreferences.contextCompaction
       ? { contextCompaction: startupPreferences.contextCompaction }
+      : {}),
+    ...(startupPreferences.bashIdleTimeout
+      ? { bashIdleTimeout: startupPreferences.bashIdleTimeout }
       : {}),
     ...(parentSessionId ? { parentSessionId } : {}),
     persistence: "persistence" in params ? (params.persistence ?? "immediate") : "immediate",

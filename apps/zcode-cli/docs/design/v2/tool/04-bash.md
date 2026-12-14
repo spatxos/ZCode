@@ -176,9 +176,20 @@ Blocked: standalone sleep 25. To wait for a condition, run an until-loop with ru
    - `TaskOutput` 对运行中 `local_bash` 透传 `bash_activity` 并在模型可见输出中附加 `<bash_activity>` 块（含 `last_output_at`、`no_output_for_ms`、`output_bytes`、可选进程数/RSS/CPU 及两次采样间 CPU 增量 `cpu_delta_ms`）。当 `no_output_for_ms >= 60000` 时分两档追加提示（仅为建议，不终止进程）：`cpu_delta_ms === 0`（观测到无 CPU 增长）提示排查死锁/等锁/卡网/管道缓冲并可考虑 `TaskStop`；`cpu_delta_ms` 缺席（平台不提供 CPU 时间）必须如实说明 CPU 不可观测，引导先核查输出文件与进程，确认卡死后再 `TaskStop`，避免误停正常的长构建/长测试。
    - 已知局限：Windows 的 `tasklist` 不提供累计 CPU 时间，`tree_cpu_time_ms` 与 `cpu_delta_ms` 缺席，此时提示只依据输出静默时长判断，可能把安静但正常运行的编译或下载提示为疑似卡死；进程树范围在 Windows 上退化为根进程自身（`tree_scope = direct_process`）。
 3. **前台静默保底看门狗（可选，默认关闭）**：
-   - 由 `BashTimeoutPolicy.idleTimeoutMs`（环境变量 `BASH_IDLE_TIMEOUT_MS`，正整数开启，默认关闭；开启时建议配置宽松保底如 `300000`ms）控制，仅对非显式后台命令生效。
+   - 阈值最终落在 `BashTimeoutPolicy.idleTimeoutMs`，仅对非显式后台命令生效。来源有两个入口，优先级为
+     **显式 `runtimeConfig.bashTimeoutPolicy`（整体优先）> 已开启的 App 设置块 > 环境变量**，由
+     `resolveSessionBashTimeoutPolicy`（`core/src/tool/bash-timeout-policy.ts`，唯一所有者）在 Runtime 装配时合并：
+     - 桌面端：顶层 App 设置块 `bashIdleTimeout { enabled: false, thresholdSeconds: 300 }`（`enabled` 缺省 `false`，
+       `thresholdSeconds` 取 `30`～`3600` 的整数；strict，未知字段整体拒绝）。链路与 `contextCompaction` 一致：
+       `@zcode/shared` schema 与 AppSettings 校验 → Host 仅在 `enabled === true` 时下发
+       `bashIdleTimeout` → CLI 协议透传（`sessionRequestRuntimePreferences`，旧 Host 缺席即关闭）→ 作为
+       `ZCodeAppOptions.bashIdleTimeout` 交给运行实例（fork 与旁路会话沿用父记录）→ 合并进策略。
+       开启时保留环境变量提供的默认超时与最大超时，只覆盖静默阈值；子代理继承父 Runtime 的策略。
+     - 独立 CLI：环境变量 `BASH_IDLE_TIMEOUT_MS`（正整数开启，默认关闭），仅在设置块缺席或关闭时生效。
+   - 关闭（默认）时不产生任何可观察变化：Host 不下发该字段、Runtime 配置与加入前一致、不启动看门狗。
    - 在执行层独立于 `watchProgress` 和 `watchLimit` 运行，按输出字节增长重置计时；命令进入 `onBackgrounded` 或 `onExit` 时立即注销，不与后台 `watchLimit` 冲突。
-   - 连续无新输出达到 `idleTimeoutMs` 时，直接清理前台 `auto_on_timeout` 转后台定时器、终止整个进程树，不转后台（防止僵尸进程锁死 Windows 文件并诱发 `TaskOutput` 连锁盲等），以 `status: "timed_out"`、`exitCode: 143`、`idleTimedOut: true` 返回已有尾部输出与包含已静默时长、输出字节数和进程摘要的诊断文案。
+   - 连续无新输出达到 `idleTimeoutMs` 时，直接清理前台 `auto_on_timeout` 转后台定时器、终止整个进程树（含孙进程，
+     其持有的文件句柄随之释放），不转后台（防止僵尸进程锁死 Windows 文件并诱发 `TaskOutput` 连锁盲等），以 `status: "timed_out"`、`exitCode: 143`、`idleTimedOut: true` 返回已有尾部输出与包含已静默时长、输出字节数和进程摘要的诊断文案。
    - 已知局限：判定只看输出文件字节增长，不看 CPU。非 TTY 下 `tail`/`grep` 管道或块缓冲会让正常运行的命令长时间不落盘，因此阈值必须足够宽松（分钟级），默认保持关闭。
 
 ## Prompt 约束

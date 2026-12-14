@@ -19,6 +19,7 @@ import {
   zcodeProtocolErrorCodes,
   type AgentGuardrailsSettings,
   type ContextCompactionSettings,
+  type BashIdleTimeoutSettings,
   type AppToolSearchMode,
   type ZCodeAutomationBotDeliveryTarget,
   type ZCodeDeliveryKind,
@@ -106,6 +107,8 @@ export interface ZCodeProtocolSessionRecord {
   agentGuardrails?: AgentGuardrailsSettings;
   /** 上下文压缩设置（antigravity-style-compaction.md 第 2 节、7.3）；Host 不下发时缺席，fork 与旁路会话沿用父记录。 */
   contextCompaction?: ContextCompactionSettings;
+  /** 前台 Bash 无输出静默保底（04-bash.md「前台静默保底看门狗」）；Host 不下发时缺席，fork 与旁路会话沿用父记录。 */
+  bashIdleTimeout?: BashIdleTimeoutSettings;
   modelContextBudgetStrategy: ZCodeModelContextBudgetStrategy;
   createdAt: number;
   deliveryKind?: ZCodeDeliveryKind;

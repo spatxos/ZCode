@@ -78,6 +78,7 @@ export {
   DEFAULT_BASH_TIMEOUT_POLICY,
   resolveBashTimeoutMs,
   resolveBashTimeoutPolicy,
+  resolveSessionBashTimeoutPolicy,
 } from "./tool/bash-timeout-policy.js";
 export type { BashTimeoutPolicy } from "./tool/bash-timeout-policy.js";
 export type {

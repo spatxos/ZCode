@@ -412,6 +412,7 @@ import {
   buildServerRemoteWorkspaceIdentity,
   DEFAULT_APP_TOOL_SEARCH_MODE,
   isAgentGuardrailsDisabled,
+  isBashIdleTimeoutInactive,
   isContextCompactionDefault,
   remoteHostIdFromWorkspaceIdentity,
 } from "@zcode/shared";
@@ -2685,6 +2686,10 @@ export function createLocalServices(options: {
               ...(isContextCompactionDefault(settings.contextCompaction)
                 ? {}
                 : { contextCompaction: settings.contextCompaction }),
+              // 关闭时不下发，默认配置下的协议字节与加入前完全一致（04-bash.md「前台静默保底看门狗」）。
+              ...(isBashIdleTimeoutInactive(settings.bashIdleTimeout)
+                ? {}
+                : { bashIdleTimeout: settings.bashIdleTimeout }),
               memoryEnabled: settings.memoryEnabled === true,
               modelContextBudgetStrategy,
               // user-execution 只消费 Shell；共享默认策略是统一 result schema 的兼容占位，

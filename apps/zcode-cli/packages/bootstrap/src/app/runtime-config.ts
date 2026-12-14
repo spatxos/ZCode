@@ -1,7 +1,11 @@
 import type { ConfigResult } from "@zcode/adapters/config";
 import { GEN_UI_OUTPUT_ROOT_ENV } from "@zcode/shared/node";
 import { resolveInitialModelSelection, type ModelSelectionOptions } from "@zcode/provider";
-import { resolveBashTimeoutPolicy, type AgentProfile, type AgentRuntimeConfig } from "@zcode/core";
+import {
+  resolveSessionBashTimeoutPolicy,
+  type AgentProfile,
+  type AgentRuntimeConfig,
+} from "@zcode/core";
 import {
   isAgentGuardrailsDisabled,
   type BuiltInSubagentModelSelectionOverrides,
@@ -109,9 +113,14 @@ export function resolveAppRuntimeConfig(input: {
   const runtimeConfig: AgentRuntimeConfig = {
     ...options.runtimeConfig,
     genUiOutputRoot: (options.env ?? process.env)[GEN_UI_OUTPUT_ROOT_ENV],
-    bashTimeoutPolicy:
-      options.runtimeConfig?.bashTimeoutPolicy ??
-      resolveBashTimeoutPolicy(options.env ?? process.env),
+    // 前台静默保底阈值的来源优先级（04-bash.md）：显式 runtimeConfig 策略 > 已开启的设置块 > 环境变量。
+    bashTimeoutPolicy: resolveSessionBashTimeoutPolicy({
+      env: options.env ?? process.env,
+      ...(options.runtimeConfig?.bashTimeoutPolicy
+        ? { explicit: options.runtimeConfig.bashTimeoutPolicy }
+        : {}),
+      ...(options.bashIdleTimeout ? { setting: options.bashIdleTimeout } : {}),
+    }),
     mode: options.runtimeConfig?.mode ?? persistedMode ?? configResult.config.permission.mode,
     modelSelection: initialModelSelection,
     // 仅接受显式传入的会话级工具面（ZCode Protocol session/create 或 CLI
@@ -293,6 +302,10 @@ export function runtimeConfigLogContext(
     agentGuardrailsActive: !isAgentGuardrailsDisabled(runtimeConfig.agentGuardrails),
     // 评测时据此确认是否带上了压缩策略覆盖项（缺省没有，按运行时默认策略）。
     contextCompactionConfigured: runtimeConfig.compact !== undefined,
+    // 评测时据此确认前台 Bash 静默保底是否启用及其阈值毫秒数（缺省关闭，键缺席）。
+    ...(runtimeConfig.bashTimeoutPolicy?.idleTimeoutMs !== undefined
+      ? { bashIdleTimeoutMs: runtimeConfig.bashTimeoutPolicy.idleTimeoutMs }
+      : {}),
     // 只在被改过（开发环境变量或 runtimeConfig）时出现，便于确认 ZCODE_SUBAGENT_STALL_NOTIFY_MS 生效值。
     ...(runtimeConfig.subagents?.backgroundStallNotifyMs !== undefined
       ? { subagentStallNotifyMs: runtimeConfig.subagents.backgroundStallNotifyMs }
