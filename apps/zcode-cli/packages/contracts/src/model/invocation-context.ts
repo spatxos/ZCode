@@ -72,6 +72,11 @@ export interface ModelInvocationContext {
   modelRequestSessionFeatures?: readonly ModelRequestSessionFeature[];
   /** 重试预算档位；runtime 按 taskType 决定，adapter 据此放宽瞬态失败的放弃条件。 */
   modelRetryBudget?: ModelRetryBudget;
+  /**
+   * 调用级重试预算上限（总尝试数，含首次）；仅在 `default` 档位下进一步收紧 `maxAttempts`，
+   * 不放宽全局重试配置，也不覆盖 `unbounded` 或 `single-attempt`。
+   */
+  modelRetryMaxAttemptsCap?: number;
   /** 准入端口；runtime 从 deps 带入，adapter 每次尝试先 acquire。 */
   modelRequestAdmission?: ModelRequestAdmission;
   statusSink?: ModelStatusSink;

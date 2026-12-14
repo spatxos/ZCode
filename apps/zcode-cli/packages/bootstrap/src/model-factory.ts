@@ -10,6 +10,7 @@ import type { Logger, ModelStatusSink } from "@zcode/contracts";
 
 interface CreateModelAdapterBaseOptions {
   env?: EnvRecord;
+  generateTimeoutMs?: number;
   logger?: Logger;
   modelIoDir?: string;
   modelIoFullRetentionEnabled?: boolean;
@@ -33,6 +34,7 @@ export function createModelAdapter(options: CreateModelAdapterOptions): AiSdkMod
     requestSecurityState: processRequestSecurityState,
     debugDir: options.modelIoDir,
     env: options.env,
+    generateTimeoutMs: options.generateTimeoutMs,
     logger: options.logger,
     modelIoFullRetentionEnabled: options.modelIoFullRetentionEnabled,
     streamIdleTimeoutMs: options.streamIdleTimeoutMs,

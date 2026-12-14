@@ -35,7 +35,11 @@ import {
 } from "./retry-policy.js";
 import { resolveRetryOptionsForBudget } from "./retry-budget.js";
 import { DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS } from "./stream-idle-timeout.js";
-import { runGenerateText } from "./runner-generate.js";
+import {
+  DEFAULT_MODEL_GENERATE_TIMEOUT_MS,
+  resolveModelGenerateTimeoutMs,
+  runGenerateText,
+} from "./runner-generate.js";
 import { runStreamText } from "./runner-stream.js";
 import {
   normalizeGoogleReplayHistory,
@@ -61,6 +65,7 @@ export type {
   AiSdkStreamTextOptions,
   AiSdkStreamTextResult,
 } from "./runner-runtime.js";
+export { DEFAULT_MODEL_GENERATE_TIMEOUT_MS };
 export { normalizeUsage, toModelStreamEvent } from "./runner-normalization.js";
 
 export interface AiSdkModelAdapterOptions {
@@ -77,6 +82,8 @@ export interface AiSdkModelAdapterOptions {
   logger?: Logger;
   retry?: AiSdkModelRetryOptions;
   statusSink?: ModelStatusSink;
+  /** 非流式 generateText 单次物理 attempt 的保底超时（ms）；0 表示关闭，缺省 360_000ms。 */
+  generateTimeoutMs?: number;
   streamIdleTimeoutMs?: number;
   modelIoFullRetentionEnabled?: boolean;
 }
@@ -99,6 +106,7 @@ export class AiSdkModelAdapter {
   private readonly logger?: Logger;
   private readonly retry: ResolvedAiSdkModelRetryOptions;
   private statusSink?: ModelStatusSink;
+  private readonly generateTimeoutMs: number;
   private readonly streamIdleTimeoutMs: number;
   private modelIoFullRetentionEnabled: boolean;
 
@@ -127,6 +135,7 @@ export class AiSdkModelAdapter {
     this.logger = options.logger;
     this.retry = resolveAiSdkModelRetryOptions(options.retry, this.env);
     this.statusSink = options.statusSink;
+    this.generateTimeoutMs = resolveModelGenerateTimeoutMs(options.generateTimeoutMs, this.env);
     this.streamIdleTimeoutMs = options.streamIdleTimeoutMs ?? DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS;
     this.modelIoFullRetentionEnabled = options.modelIoFullRetentionEnabled ?? false;
   }
@@ -338,11 +347,16 @@ export class AiSdkModelAdapter {
     return runGenerateText({
       debugDir: this.debugDir,
       env: this.env,
+      generateTimeoutMs: this.generateTimeoutMs,
       logger: this.logger,
       request: projectedRequest,
       resolveModel,
       resolved,
-      retry: resolveRetryOptionsForBudget(this.retry, projectedRequest.modelRetryBudget),
+      retry: resolveRetryOptionsForBudget(
+        this.retry,
+        projectedRequest.modelRetryBudget,
+        projectedRequest.modelRetryMaxAttemptsCap,
+      ),
       runtime: this.runtime,
       statusSink: this.statusSink,
       modelIoFullRetentionEnabled: this.modelIoFullRetentionEnabled,
@@ -362,8 +376,13 @@ export class AiSdkModelAdapter {
       request: projectedRequest,
       resolveModel,
       resolved,
-      // single-attempt 预算（带 selectionFallback 的执行作用域句柄）把 maxAttempts 收敛为 1。
-      retry: resolveRetryOptionsForBudget(this.retry, projectedRequest.modelRetryBudget),
+      // single-attempt 预算（带 selectionFallback 的执行作用域句柄）把 maxAttempts 收敛为 1；
+      // modelRetryMaxAttemptsCap 供 verifier 等辅助请求在 default 档位下进一步收紧重试上限。
+      retry: resolveRetryOptionsForBudget(
+        this.retry,
+        projectedRequest.modelRetryBudget,
+        projectedRequest.modelRetryMaxAttemptsCap,
+      ),
       runtime: this.runtime,
       statusSink: this.statusSink,
       streamIdleTimeoutMs: this.streamIdleTimeoutMs,

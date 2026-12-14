@@ -13,6 +13,7 @@ import type { ZhipuAccountMode } from "@zcode/provider";
 
 type TestModelTextRequest = ModelTextRequest & {
   modelRequestSessionFeatures?: ModelInvocationContext["modelRequestSessionFeatures"];
+  modelRetryMaxAttemptsCap?: ModelInvocationContext["modelRetryMaxAttemptsCap"];
   anomalyGuardMarkers?: ModelInvocationContext["anomalyGuardMarkers"];
   properties?: ModelProperties;
   accountMode?: ZhipuAccountMode;
@@ -77,6 +78,7 @@ function invocationContext(request: TestModelTextRequest): ModelInvocationContex
     // 准入端口与重试预算（docs/dynamic-workflow/concurrency.md「Where the port is bound」）同样经调用上下文到 runner。
     modelRequestAdmission: request.modelRequestAdmission,
     modelRetryBudget: request.modelRetryBudget,
+    modelRetryMaxAttemptsCap: request.modelRetryMaxAttemptsCap,
     modelRequestSessionType: request.modelRequestSessionType,
     modelRequestSessionFeatures: request.modelRequestSessionFeatures,
     anomalyGuardMarkers: request.anomalyGuardMarkers,

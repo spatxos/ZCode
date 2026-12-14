@@ -12,6 +12,9 @@ import {
 import type {
   GoalCompletionVerificationOutput,
   Model,
+  ModelStreamEvent,
+  ModelToolCall,
+  ModelUsage,
   SessionEvent,
   SessionGoal,
   TraceContext,
@@ -33,6 +36,9 @@ export interface TargetCompletionVerificationResult {
 }
 
 const TARGET_VERIFIER_START_PLAN_BUSY_RETRY_DELAYS_MS = [1_000, 2_000] as const;
+// Verifier 失败本就会 fail-open 暂停续跑，不应继承普通主请求默认的 11 次尝试；
+// 收紧为最多 3 次物理尝试（首次 + 2 次瞬态重试），避免上游 524/超时时连续阻塞数十分钟。
+const TARGET_VERIFIER_MAX_MODEL_ATTEMPTS = 3;
 const START_PLAN_TARGET_VERIFIER_RETRY_PROVIDER_IDS = new Set([
   "account:bigmodel-start-plan",
   "account:zai-start-plan",
@@ -325,6 +331,7 @@ async function generateTargetCompletionVerificationText(
         modelCall: {
           operation: "goal_completion_verification" as const,
         },
+        modelRetryMaxAttemptsCap: TARGET_VERIFIER_MAX_MODEL_ATTEMPTS,
         statusSink,
         traceContext: input.traceContext,
         refreshRuntimeHeadersBeforeAttempt: createRefreshRuntimeHeadersBeforeModelAttempt(this, {
@@ -333,13 +340,25 @@ async function generateTargetCompletionVerificationText(
           traceContext: input.traceContext,
         }),
       };
+      const modelRequest = {
+        abortSignal: input.abortSignal,
+        ...input.request,
+        // Verifier 继承已绑定的思考配置，不能套用低成本辅助调用的降档和封顶策略。
+        options: { maxOutputTokens: input.model.optionSpecs.maxOutputTokens.max },
+      };
+      // 修复原因：高推理模型单次 verifier 输出可达上万 token，非流式 HTTP 在收完所有输出前
+      // 零字节返回极易撞上游 300s HTTP 524 且无法感知半开 TCP；开启流式时改由内部消费 streamText，
+      // 既保留完整前缀缓存与推理深度，又让首包维持连接活跃并复用流式空闲超时看门狗。
+      if (this.shouldStreamModelText()) {
+        return await runWithModelInvocationContext(invocationContext, () =>
+          collectTargetCompletionVerificationStreamResult(
+            input.model.streamText(modelRequest),
+            input.abortSignal,
+          ),
+        );
+      }
       return await runWithModelInvocationContext(invocationContext, () =>
-        input.model.generateText({
-          abortSignal: input.abortSignal,
-          ...input.request,
-          // Verifier 继承已绑定的思考配置，不能套用低成本辅助调用的降档和封顶策略。
-          options: { maxOutputTokens: input.model.optionSpecs.maxOutputTokens.max },
-        }),
+        input.model.generateText(modelRequest),
       );
     } catch (error) {
       const retryDelayMs = TARGET_VERIFIER_START_PLAN_BUSY_RETRY_DELAYS_MS[attempt - 1];
@@ -408,4 +427,54 @@ function withoutTrailingPendingAssistantToolCallEntries(
     return entries;
   }
   return entries.slice(0, -1);
+}
+
+async function collectTargetCompletionVerificationStreamResult(
+  stream: AsyncIterable<ModelStreamEvent>,
+  abortSignal?: AbortSignal,
+): Promise<Awaited<ReturnType<Model["generateText"]>>> {
+  let text = "";
+  let finishReason = "unknown";
+  let usage: ModelUsage = {};
+  let providerMetadata: Record<string, unknown> | undefined;
+  let finished = false;
+  const toolCalls: ModelToolCall[] = [];
+  const seenToolCallIds = new Set<string>();
+
+  for await (const event of stream) {
+    throwIfTurnAborted(abortSignal);
+    switch (event.type) {
+      case "text_delta":
+        text += event.text;
+        break;
+      case "tool_call":
+        if (!seenToolCallIds.has(event.toolCall.id)) {
+          seenToolCallIds.add(event.toolCall.id);
+          toolCalls.push(event.toolCall);
+        }
+        break;
+      case "finish":
+        finished = true;
+        finishReason = event.finishReason;
+        usage = event.usage;
+        providerMetadata = event.providerMetadata;
+        break;
+      case "error":
+        throw event.error;
+      default:
+        break;
+    }
+  }
+
+  if (!finished) {
+    throw new Error("Goal completion verification stream ended before finish.");
+  }
+
+  return {
+    text,
+    finishReason,
+    usage,
+    ...(toolCalls.length > 0 ? { toolCalls } : {}),
+    ...(providerMetadata ? { providerMetadata } : {}),
+  };
 }

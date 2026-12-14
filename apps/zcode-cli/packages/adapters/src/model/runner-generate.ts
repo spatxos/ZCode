@@ -71,10 +71,49 @@ import {
   retryBudgetAllows,
   retryBudgetMaxAttempts,
 } from "./retry-budget.js";
+import { createLinkedAbortController } from "./stream-idle-timeout.js";
+
+/**
+ * 非流式 `generateText` 单次物理 attempt 的默认保底超时（6 分钟）。
+ * 根因：非流式 HTTP 请求在收到完整响应前无字节流，遇到休眠/半开 TCP 或网关 524 后
+ * 若调用方未自带 AbortSignal.timeout，promise 会无限挂起（线上曾实测挂死 8.45 小时）。
+ * 6 分钟高于正常长推理生成与常见 300s 网关超时，仅作最后保底，不抢跑误杀正常请求。
+ */
+export const DEFAULT_MODEL_GENERATE_TIMEOUT_MS = 360_000;
+const ENV_MODEL_GENERATE_TIMEOUT_MS = "ZCODE_MODEL_GENERATE_TIMEOUT_MS";
+
+export function resolveModelGenerateTimeoutMs(
+  configuredMs: number | undefined,
+  env: EnvRecord,
+): number {
+  if (configuredMs !== undefined && Number.isFinite(configuredMs)) {
+    return configuredMs <= 0 ? 0 : Math.floor(configuredMs);
+  }
+  const raw = env[ENV_MODEL_GENERATE_TIMEOUT_MS]?.trim();
+  if (raw) {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      return parsed === 0 ? 0 : Math.floor(parsed);
+    }
+  }
+  return DEFAULT_MODEL_GENERATE_TIMEOUT_MS;
+}
+
+class ModelGenerateTimeoutError extends Error {
+  readonly code = "ETIMEDOUT";
+  readonly timeoutMs: number;
+
+  constructor(timeoutMs: number) {
+    super(`Model request timed out after ${timeoutMs}ms without response.`);
+    this.name = "TimeoutError";
+    this.timeoutMs = timeoutMs;
+  }
+}
 
 export async function runGenerateText(input: {
   debugDir?: string;
   env: EnvRecord;
+  generateTimeoutMs?: number;
   logger?: Logger;
   request: AiSdkModelTextRequest;
   resolveModel: () => ResolvedAiSdkModel;
@@ -167,11 +206,20 @@ export async function runGenerateText(input: {
       });
     }
 
+    const attemptAbortController = createLinkedAbortController(input.request.abortSignal);
+    const generateTimeoutMs =
+      input.generateTimeoutMs !== undefined
+        ? input.generateTimeoutMs
+        : resolveModelGenerateTimeoutMs(undefined, input.env);
+
     try {
       resolved = await resolveModelForAttempt({
         attempt,
         reason: authRetry.takeReason(),
-        request: authRetry.prepareRequest(attemptRequest),
+        request: authRetry.prepareRequest({
+          ...attemptRequest,
+          abortSignal: attemptAbortController.signal,
+        }),
         resolveModel: input.resolveModel,
       });
       const anthropicMetadataUserId = await resolveAnthropicRequestMetadataUserId({
@@ -183,7 +231,10 @@ export async function runGenerateText(input: {
         anthropicMetadataUserId,
         env: input.env,
         includeModelIO: recordModelIO,
-        request: attemptRequest,
+        request: {
+          ...attemptRequest,
+          abortSignal: attemptAbortController.signal,
+        },
         resolved,
         statusContext,
       });
@@ -203,12 +254,16 @@ export async function runGenerateText(input: {
 
       // 部分非流式 provider/fetch 兼容层收到 AbortSignal 后不会及时 settle
       // generateText promise，导致 runtime 已 Stop，goal verifier 仍要等上游自然返回才收口。
-      // adapter 是本地取消契约边界：signal 一旦 abort 就立即拒绝，迟到 provider 结果只丢弃。
+      // adapter 是本地取消与超时保底边界：signal abort 或保底超时到期就立即拒绝，迟到 provider 结果只丢弃。
       const pendingResult = input.runtime.generateText(options);
       // options 构造成功不等于 runtime 已接受请求；同步 setup 异常会在调用点直接抛出。
       // 只有 generateText 调用返回 pending promise 后才进入 response 归因边界，避免把本地 setup 记成 provider。
       requestInvocationCompleted = true;
-      const result = await waitForGenerateTextOrAbort(pendingResult, input.request.abortSignal);
+      const result = await waitForGenerateTextWithTimeout(pendingResult, {
+        attemptAbortController,
+        parentAbortSignal: input.request.abortSignal,
+        timeoutMs: generateTimeoutMs,
+      });
       const responseHeaders = sanitizeModelNetworkHeaders(
         getGenerateTextResultMetadata(result)?.response?.headers,
       );
@@ -603,6 +658,7 @@ export async function runGenerateText(input: {
         attempt -= 1;
       }
     } finally {
+      attemptAbortController.cleanup();
       admission.release();
     }
   }
@@ -626,41 +682,83 @@ function serializeStructuredOutput(result: unknown): string {
   return serialized;
 }
 
-function waitForGenerateTextOrAbort<T>(
+function waitForGenerateTextWithTimeout<T>(
   pending: Promise<T>,
-  abortSignal: AbortSignal | undefined,
+  options: {
+    attemptAbortController: ReturnType<typeof createLinkedAbortController>;
+    parentAbortSignal: AbortSignal | undefined;
+    timeoutMs: number;
+  },
 ): Promise<T> {
-  if (!abortSignal) {
+  const { attemptAbortController, parentAbortSignal, timeoutMs } = options;
+  const hasTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0;
+  if (!parentAbortSignal && !hasTimeout) {
     return pending;
   }
 
   return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    let timedOut = false;
+    let timeoutError: ModelGenerateTimeoutError | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
     const cleanup = (): void => {
-      abortSignal.removeEventListener("abort", onAbort);
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      parentAbortSignal?.removeEventListener("abort", onParentAbort);
     };
-    const onAbort = (): void => {
+    const settleReject = (error: unknown): void => {
+      if (settled) return;
+      settled = true;
       cleanup();
-      reject(
-        abortSignal.reason instanceof Error
-          ? abortSignal.reason
+      reject(error);
+    };
+    const onParentAbort = (): void => {
+      settleReject(
+        parentAbortSignal?.reason instanceof Error
+          ? parentAbortSignal.reason
           : new Error("Model request was cancelled."),
       );
     };
 
-    if (abortSignal.aborted) {
-      onAbort();
+    if (parentAbortSignal?.aborted) {
+      onParentAbort();
       return;
     }
 
-    abortSignal.addEventListener("abort", onAbort, { once: true });
+    parentAbortSignal?.addEventListener("abort", onParentAbort, { once: true });
+    if (hasTimeout) {
+      timer = setTimeout(() => {
+        if (parentAbortSignal?.aborted) {
+          onParentAbort();
+          return;
+        }
+        timedOut = true;
+        timeoutError = new ModelGenerateTimeoutError(timeoutMs);
+        // 主动 abort 本次 attempt 信号，释放底层 fetch/socket，避免超时后继续泄漏半开连接。
+        attemptAbortController.controller.abort(timeoutError);
+        settleReject(timeoutError);
+      }, timeoutMs);
+      timer.unref?.();
+    }
+
     pending.then(
       (value) => {
+        if (settled) return;
+        settled = true;
         cleanup();
         resolve(value);
       },
       (error: unknown) => {
-        cleanup();
-        reject(error);
+        // 底层 fetch 收到内部超时 abort 后可能抛出通用 AbortError；只要调用方未取消，
+        // 必须保留 TimeoutError 以便分类器识别为可重试超时，而非用户取消。
+        if (timedOut && timeoutError && !parentAbortSignal?.aborted) {
+          settleReject(timeoutError);
+          return;
+        }
+        settleReject(error);
       },
     );
   });

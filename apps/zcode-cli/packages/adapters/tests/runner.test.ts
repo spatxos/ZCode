@@ -21,6 +21,7 @@ import {
   markUnparsedToolInput,
   ModelErrorCode,
   ModelFailureReason,
+  ModelRetryBudget,
   WEBSEARCH_PROVIDER_NATIVE_SPEC,
   WEBSEARCH_TOOL_CONTRACT,
   type LogContext,
@@ -6997,9 +6998,10 @@ describe("AiSdkModelAdapter", () => {
         },
       },
     });
-    await vi.waitFor(() => expect(providerAbortSignal).toBe(abortController.signal));
+    await vi.waitFor(() => expect(providerAbortSignal).toBeDefined());
 
     abortController.abort(new Error("user stopped goal verifier"));
+    expect(providerAbortSignal?.aborted).toBe(true);
 
     await expect(Promise.race([result, rejectAfterTestTimeout(50)])).rejects.toMatchObject({
       code: ModelErrorCode.ModelRequestCancelled,
@@ -7013,6 +7015,141 @@ describe("AiSdkModelAdapter", () => {
       retryable: false,
       type: "model_request_failed",
     });
+  });
+
+  it("bounds stalled non-streaming generateText attempts with generateTimeoutMs and classifies them as timeout", async () => {
+    const attemptSignals: Array<AbortSignal | undefined> = [];
+    const statusEvents: ModelNetworkStatusEvent[] = [];
+    const runtime: AiSdkModelRuntime = {
+      async generateText(options) {
+        attemptSignals.push(options.abortSignal);
+        return await new Promise<never>((_, reject) => {
+          options.abortSignal?.addEventListener(
+            "abort",
+            () => {
+              // 模拟底层 fetch 将内部 abort 转成通用 AbortError；adapter 仍须归一为 Timeout 而非 Cancelled。
+              const err = new Error("This operation was aborted");
+              err.name = "AbortError";
+              reject(err);
+            },
+            { once: true },
+          );
+        });
+      },
+      streamText() {
+        throw new Error("not used");
+      },
+    };
+    const adapter = new AiSdkModelAdapter({
+      generateTimeoutMs: 25,
+      registry: registry(),
+      retry: { baseDelayMs: 0, jitter: false, maxAttempts: 2, maxDelayMs: 0 },
+      runtime,
+    });
+
+    await expect(
+      executeAdapterGenerateText(adapter, {
+        providerId: "test" as never,
+        modelId: "model-a" as never,
+        messages: [{ role: "user", content: "non-streaming stall" }],
+        statusSink: {
+          publish(event) {
+            statusEvents.push(event);
+          },
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: ModelErrorCode.ModelRequestTimeout,
+    });
+
+    expect(attemptSignals).toHaveLength(2);
+    expect(attemptSignals.every((signal) => signal?.aborted === true)).toBe(true);
+    expect(statusEvents.filter((event) => event.type === "model_request_failed")).toMatchObject([
+      { attempt: 1, reason: ModelFailureReason.Timeout, retryable: true },
+      { attempt: 2, reason: ModelFailureReason.Timeout, retryable: false },
+    ]);
+  });
+
+  it("reads ZCODE_MODEL_GENERATE_TIMEOUT_MS from env and allows 0 to disable fallback timeout", async () => {
+    const runtime: AiSdkModelRuntime = {
+      async generateText() {
+        return await new Promise<never>(() => undefined);
+      },
+      streamText() {
+        throw new Error("not used");
+      },
+    };
+    const timedAdapter = new AiSdkModelAdapter({
+      env: { ZCODE_MODEL_GENERATE_TIMEOUT_MS: "20" },
+      registry: registry(),
+      retry: { baseDelayMs: 0, jitter: false, maxAttempts: 1, maxDelayMs: 0 },
+      runtime,
+    });
+
+    await expect(
+      executeAdapterGenerateText(timedAdapter, {
+        providerId: "test" as never,
+        modelId: "model-a" as never,
+        messages: [{ role: "user", content: "env timeout" }],
+      }),
+    ).rejects.toMatchObject({
+      code: ModelErrorCode.ModelRequestTimeout,
+    });
+  });
+
+  it("caps transient retry attempts via modelRetryMaxAttemptsCap without loosening global retry or overriding unbounded", async () => {
+    let calls = 0;
+    const runtime: AiSdkModelRuntime = {
+      async generateText() {
+        calls += 1;
+        if (calls >= 4) {
+          return {
+            finishReason: "stop",
+            text: "recovered",
+            usage: usage(1, 1),
+          } as never;
+        }
+        throw new APICallError({
+          isRetryable: true,
+          message: "gateway timeout",
+          requestBodyValues: {},
+          statusCode: 524,
+          url: "https://example.test/v1/messages",
+        });
+      },
+      streamText() {
+        throw new Error("not used");
+      },
+    };
+    const adapter = new AiSdkModelAdapter({
+      registry: registry(),
+      retry: { baseDelayMs: 0, jitter: false, maxAttempts: 11, maxDelayMs: 0 },
+      runtime,
+    });
+
+    await expect(
+      executeAdapterGenerateText(adapter, {
+        modelRetryMaxAttemptsCap: 3,
+        providerId: "test" as never,
+        modelId: "model-a" as never,
+        messages: [{ role: "user", content: "verifier capped" }],
+      }),
+    ).rejects.toMatchObject({
+      code: ModelErrorCode.ModelRequestFailed,
+    });
+    expect(calls).toBe(3);
+
+    // Unbounded 预算不受 cap 限制，第 4 次可继续成功恢复。
+    calls = 0;
+    const unboundedResult = await executeAdapterGenerateText(adapter, {
+      modelRetryBudget: ModelRetryBudget.Unbounded,
+      modelRetryMaxAttemptsCap: 2,
+      providerId: "test" as never,
+      modelId: "model-a" as never,
+      messages: [{ role: "user", content: "workflow unbounded" }],
+    });
+    expect(unboundedResult.text).toBe("recovered");
+    expect(calls).toBe(4);
   });
 
   it("stops SSE reads immediately when the caller aborts even if the provider stream stalls", async () => {

@@ -54,6 +54,8 @@ export interface AiSdkModelTextRequest extends ModelTextRequest {
   modelRequestSessionFeatures?: readonly ModelRequestSessionFeature[];
   // 模型异常兜底的请求标记（docs/design/v2/loop/model-anomaly-fallbacks.md §4.3、§5）同样只经调用上下文到达。
   anomalyGuardMarkers?: readonly ModelAnomalyGuardMarker[];
+  // 调用级重试总尝试数上限（仅收紧 default 档位）；与 contracts 源码边界对齐。
+  modelRetryMaxAttemptsCap?: number;
 }
 
 export const defaultRuntime: AiSdkModelRuntime = {

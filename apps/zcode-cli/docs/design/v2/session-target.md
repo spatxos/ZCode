@@ -250,6 +250,23 @@ Retries and usage attribution retain the same Model even if the Session selectio
 no verifier-specific options are persisted back to the Session. Title and other auxiliary
 calls retain their own existing policy.
 
+### Verifier transport, timeout, and retry bounds
+
+- When session model streaming is enabled (`modelStreaming === "on"`), the verifier consumes
+  `model.streamText` internally (without emitting visible assistant stream deltas to the UI)
+  while preserving the full prompt-cached conversation prefix and bound reasoning options.
+  Streaming keeps the HTTP connection active during long reasoning bursts (avoiding upstream
+  non-streaming 300s HTTP 524 timeouts) and reuses the model stream idle timeout watchdog.
+- When session model streaming is disabled (`modelStreaming === "off"`), the verifier stays on
+  `model.generateText` and is bounded by the model adapter's non-streaming attempt timeout
+  fallback (`DEFAULT_MODEL_GENERATE_TIMEOUT_MS`, 360s by default, configurable via
+  `ZCODE_MODEL_GENERATE_TIMEOUT_MS`).
+- Because verifier failures fail open without inventing another continuation turn, verifier
+  model requests cap transient retry attempts to at most 3 total attempts (initial attempt +
+  2 retries, tightening only and never overriding `unbounded` or tighter user retry settings)
+  via `ModelInvocationContext.modelRetryMaxAttemptsCap`. Start Plan busy concurrency retries
+  remain unchanged.
+
 - Empty objective is rejected before storage mutation.
 - Objective over the configured limit is rejected before storage mutation.
 - Model-visible `GoalCreate` and `GoalUpdate` tools are not registered.

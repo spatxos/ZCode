@@ -32,10 +32,23 @@ export function isSingleAttemptRetryBudget(budget: ModelRetryBudget | undefined)
 export function resolveRetryOptionsForBudget(
   retry: ResolvedAiSdkModelRetryOptions,
   budget: ModelRetryBudget | undefined,
+  maxAttemptsCap?: number,
 ): ResolvedAiSdkModelRetryOptions {
-  return isSingleAttemptRetryBudget(budget)
-    ? { ...retry, maxAttempts: SINGLE_ATTEMPT_MAX_ATTEMPTS }
-    : retry;
+  if (isSingleAttemptRetryBudget(budget)) {
+    return { ...retry, maxAttempts: SINGLE_ATTEMPT_MAX_ATTEMPTS };
+  }
+  if (
+    !isUnboundedRetryBudget(budget) &&
+    maxAttemptsCap !== undefined &&
+    Number.isFinite(maxAttemptsCap) &&
+    maxAttemptsCap >= 1
+  ) {
+    const capped = Math.min(retry.maxAttempts, Math.floor(maxAttemptsCap));
+    if (capped !== retry.maxAttempts) {
+      return { ...retry, maxAttempts: capped };
+    }
+  }
+  return retry;
 }
 
 /** 失败之后还允许再试一次吗（等价于既有的 `retryBudgetAttempt < maxAttempts`，unbounded 恒真）。 */

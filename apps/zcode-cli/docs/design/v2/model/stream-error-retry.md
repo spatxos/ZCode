@@ -73,6 +73,8 @@ provider completion -> adapter 检查终止原因
 - v1 不新增 `stream_reset` 事件；adapter 在达到重试边界或 stream 成功结束前不向上游释放不可见的 retry-safe 前奏。非空 `reasoning_delta` 已是实时可见边界，core 通过现有 `stream_recovery_tail_discarded` 让投影把失败行收口为 interrupted，再由新 assistant message id 承接恢复流。
 - 非可重试错误或重试预算耗尽时，应包装为稳定的 adapter error，保留原始 cause、statusCode、attempt、requestId、traceId 和 model 信息。
 - 重试预算档位 `modelRetryBudget` 由 runtime 绑定在模型句柄上，adapter 只读不改：`default` 用 adapter 解析出的 `maxAttempts`；`unbounded` 给 workflow actor，瞬态失败无上限；`single-attempt` 把本次请求的 `maxAttempts` 收敛为 1，瞬态失败不重试、首次失败即上抛给 core。`single-attempt` 只用于带 `selectionFallback` 声明的执行作用域 Selection（如 Highspeed 加速卡），由 core 在失败后退回会话模型继续本轮；它不改变退避曲线、失败分类、鉴权刷新/签名修复的额外尝试和 compact 边界，状态事件的 `maxAttempts` 如实上报 1。
+- 调用级重试上限 `modelRetryMaxAttemptsCap`（可选正整数，经 `ModelInvocationContext` 透传）用于对单次辅助/校验类调用（例如目标完成校验 `target_completion_verification`）进一步收紧默认重试预算：`default` 档位下取 `min(retry.maxAttempts, cap)`，只收紧不放宽，且不覆盖 `unbounded` 或更紧的 `single-attempt`。
+- 非流式 `generateText` 请求在每个物理 attempt 边界都拥有默认保底超时（默认 `360000ms` / 6 分钟，可通过 adapter 选项 `generateTimeoutMs` 或环境变量 `ZCODE_MODEL_GENERATE_TIMEOUT_MS` 覆盖，`0` 表示关闭保底）。当单次非流式 attempt 因半开 TCP、系统休眠或上游无响应长期不返回时，adapter 主动 abort 该次 attempt 的内部信号并按 `ModelRequestTimeout`（`reason=timeout`）失败收口，允许按重试预算退避重发，避免非流式调用无限挂起；若调用方自身已先取消 `abortSignal`，仍优先按 `ModelRequestCancelled` 收口。
 - adapter 内部 retry 是新的物理 provider 请求，每次新的 `model_request_started` 都必须带新的 `requestId` 和 `x-request-id`，通过相同 `traceId` 与递增 `attempt` 串联；`model_retry_scheduled` 仍归属于刚失败的旧 request。
 - 每个因 provider、网络或流读取错误而结束的物理 stream attempt，都必须在进入下一次 retry 或抛出最终错误前 abort 自己的请求信号，并在同一个有界屏障内等待 iterator 的异步关闭和 AI SDK `fullStream` tee 保留分支的消费清理完成；该清理不依赖 `preserveProviderStreamBoundaries`。关闭异常或超时仅记录低频 warn，不得覆盖原始 provider 错误或无限阻塞重试。自然 EOF 不额外 abort；普通 consumer 主动提前结束和 caller stop 继续异步 best-effort 关闭，不能被内部清理超时拖慢。
 - HTTP 200 SSE 中的 provider business error 必须优先在 provider fetch 边界识别，例如 `event: error` + `data` JSON 的 `error.code/error.message`。如果该业务错误可映射为 `HTTP 5xx`，或其结构化 provider code 明确表示上游网络失败，例如 `1234`、`network_error` 或 `network_error_retryable`，并且请求尚未向 core 产出任何已提交模型事件，则应复用 adapter 的统一 retry budget；否则 stream body 应失败并由 Model Runner 发布最终的 `model_request_failed`。
@@ -143,6 +145,7 @@ core recovery 的可观测性要求：
 | `ZCODE_MODEL_RETRY_BASE_DELAY_MS` | `2000` | 指数退避的初始延迟毫秒数，允许为 `0`。 |
 | `ZCODE_MODEL_RETRY_BACKOFF_FACTOR` | `2` | 每次重试延迟的指数退避倍率，必须大于 `0`。 |
 | `ZCODE_MODEL_RETRY_MAX_DELAY_MS` | `60000` | 普通指数退避延迟上限毫秒数，允许为 `0`；provider `retry-after` 提示在 `x-should-retry` 未显式为 `false`，且不超过 5 分钟或短于当前指数退避时仍优先。 |
+| `ZCODE_MODEL_GENERATE_TIMEOUT_MS` | `360000` | 非流式 `generateText` 单次物理 attempt 的默认保底超时毫秒数；`0` 表示关闭默认保底，非法值回退默认。 |
 
 优先级：显式传入 adapter 的 `retry` 选项 > `ZCODE_MODEL_RETRY_*` 环境变量 > 内置默认值。非法环境变量值不会让启动失败；adapter 忽略该变量并回退到下一层默认值，避免一个错误的调试变量让 CLI 完全不可用。日志和状态事件不得输出完整环境变量集合，只能暴露归一化后的 retry budget。
 
