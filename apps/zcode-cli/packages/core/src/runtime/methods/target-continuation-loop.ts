@@ -209,7 +209,12 @@ async function didTurnProduceWorkspaceFileProgress(
   }
 }
 
-function hasWorkspaceFileProgressInEvents(events: readonly SessionEvent[]): boolean {
+function hasWorkspaceFileProgressInEvents(
+  events: readonly SessionEvent[] | undefined,
+): boolean {
+  if (!Array.isArray(events) || events.length === 0) {
+    return false;
+  }
   const mutatingToolCallIds = new Set<string>();
   for (const event of events) {
     if (event.type === SessionEventType.CheckpointCreated) {

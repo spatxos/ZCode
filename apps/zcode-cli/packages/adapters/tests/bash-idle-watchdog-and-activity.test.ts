@@ -1,10 +1,12 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ExecutionRequest } from "@zcode/contracts";
 import { NodeExecutionAdapter } from "../src/exec/node-execution-adapter.js";
 import type { ProcessProbeSample } from "../src/device/process-probe-shared.js";
+
+const NODE_BIN = `"${process.execPath.replaceAll("\\", "/")}"`;
 
 function bashRequest(
   cwd: string,
@@ -18,7 +20,7 @@ function bashRequest(
       shellProfile: "posix-bash",
     },
     cwd,
-    timeoutMs: 10_000,
+    timeoutMs: 15_000,
     ...extra,
   };
 }
@@ -28,13 +30,13 @@ describe("Bash foreground idle fallback watchdog & background bashActivity", () 
     const root = await mkdtemp(join(tmpdir(), "zcode-bash-idle-active-"));
     const adapter = new NodeExecutionAdapter({
       bashOutputTempDir: join(root, "tmp"),
-      idleCheckIntervalMs: 30,
+      idleCheckIntervalMs: 50,
       outputRootDir: join(root, "out"),
     });
     try {
-      const cmd = `node -e "let i=0; const t=setInterval(()=>{ console.log('tick-'+(++i)); if(i>=5){ clearInterval(t); } }, 80)"`;
+      const cmd = `${NODE_BIN} -e "let i=0; const t=setInterval(()=>{ console.log('tick-'+(++i)); if(i>=5){ clearInterval(t); } }, 120)"`;
       const outcome = await adapter.runBashWithBackgroundLifecycle(
-        bashRequest(root, cmd, { idleTimeoutMs: 600, timeoutMs: 10_000 }),
+        bashRequest(root, cmd, { idleTimeoutMs: 1_500, timeoutMs: 15_000 }),
         { mode: "auto_on_timeout" },
       );
 
@@ -49,13 +51,13 @@ describe("Bash foreground idle fallback watchdog & background bashActivity", () 
       await adapter.close();
       await rm(root, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   it("terminates a stalled foreground command on idleTimeoutMs without moving it to the background", async () => {
     const root = await mkdtemp(join(tmpdir(), "zcode-bash-idle-hang-"));
     const adapter = new NodeExecutionAdapter({
       bashOutputTempDir: join(root, "tmp"),
-      idleCheckIntervalMs: 25,
+      idleCheckIntervalMs: 50,
       outputRootDir: join(root, "out"),
       processProbe: {
         treeScope: "process_tree",
@@ -72,9 +74,10 @@ describe("Bash foreground idle fallback watchdog & background bashActivity", () 
       },
     });
     try {
-      const cmd = `node -e "console.log('boot-ready'); setInterval(()=>{}, 60_000)"`;
+      const cmd = `${NODE_BIN} -e "process.stdout.write('boot-ready\\n'); setInterval(()=>{}, 60_000)"`;
       const outcome = await adapter.runBashWithBackgroundLifecycle(
-        bashRequest(root, cmd, { idleTimeoutMs: 250, timeoutMs: 10_000 }),
+        // 留足子进程高并发启动并落盘 boot-ready 的窗口，避免全量并发下未启动即触发静默。
+        bashRequest(root, cmd, { idleTimeoutMs: 1_500, timeoutMs: 15_000 }),
         { mode: "auto_on_timeout" },
       );
 
@@ -94,14 +97,14 @@ describe("Bash foreground idle fallback watchdog & background bashActivity", () 
       await adapter.close();
       await rm(root, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   it("never idle-kills an explicit background command and reports live bashActivity with CPU delta", async () => {
     const root = await mkdtemp(join(tmpdir(), "zcode-bash-bg-activity-"));
     let cpuMs = 100;
     const adapter = new NodeExecutionAdapter({
       bashOutputTempDir: join(root, "tmp"),
-      idleCheckIntervalMs: 25,
+      idleCheckIntervalMs: 30,
       outputRootDir: join(root, "out"),
       processProbe: {
         treeScope: "process_tree",
@@ -116,60 +119,76 @@ describe("Bash foreground idle fallback watchdog & background bashActivity", () 
       },
     });
     try {
-      const cmd = `node -e "console.log('bg-alive'); setInterval(()=>{}, 60_000)"`;
+      const cmd = `${NODE_BIN} -e "process.stdout.write('bg-alive\\n'); setInterval(()=>{}, 60_000)"`;
       const outcome = await adapter.runBashWithBackgroundLifecycle(
-        bashRequest(root, cmd, { idleTimeoutMs: 100, timeoutMs: 10_000 }),
+        bashRequest(root, cmd, { idleTimeoutMs: 150, timeoutMs: 15_000 }),
         { mode: "explicit" },
       );
 
       expect(outcome.kind).toBe("backgrounded");
       if (outcome.kind !== "backgrounded") return;
 
-      // 等待超过传入的 idleTimeoutMs（100ms），显式后台命令仍必须活着。
+      // 默认轮询口径（不传 includeBashActivity）不得触发进程探针或附加 bashActivity。
+      const plain = await adapter.getBackgroundTask(outcome.task.taskId);
+      expect(plain?.status).toBe("running");
+      expect(plain?.bashActivity).toBeUndefined();
+      expect(cpuMs).toBe(100);
+
+      // 先等子进程实际写出首批字节，再持续等待超过传入的 idleTimeoutMs（150ms），确认显式后台永不被静默强杀。
+      let first = await adapter.getBackgroundTask(outcome.task.taskId, {
+        includeBashActivity: true,
+      });
+      await vi.waitFor(
+        async () => {
+          first = await adapter.getBackgroundTask(outcome.task.taskId, {
+            includeBashActivity: true,
+          });
+          expect(first?.status).toBe("running");
+          expect(first?.bashActivity?.outputBytes ?? 0).toBeGreaterThan(0);
+        },
+        { interval: 50, timeout: 10_000 },
+      );
       await new Promise((resolve) => setTimeout(resolve, 350));
 
-      const first = await adapter.getBackgroundTask(outcome.task.taskId);
-      expect(first?.status).toBe("running");
-      expect(first?.bashActivity).toBeDefined();
-      expect(first?.bashActivity?.outputBytes).toBeGreaterThan(0);
-      expect(first?.bashActivity?.processCount).toBe(1);
-      expect(first?.bashActivity?.treeRssKb).toBe(24_576);
-      expect(first?.bashActivity?.treeCpuTimeMs).toBe(250);
-      expect(first?.bashActivity?.cpuDeltaMs).toBeUndefined();
-      expect(first?.bashActivity?.treeScope).toBe("process_tree");
-
-      const second = await adapter.getBackgroundTask(outcome.task.taskId);
+      const beforeCpu = first?.bashActivity?.treeCpuTimeMs ?? 0;
+      const second = await adapter.getBackgroundTask(outcome.task.taskId, {
+        includeBashActivity: true,
+      });
       expect(second?.status).toBe("running");
-      expect(second?.bashActivity?.treeCpuTimeMs).toBe(400);
+      expect(second?.bashActivity?.outputBytes).toBeGreaterThan(0);
+      expect(second?.bashActivity?.processCount).toBe(1);
+      expect(second?.bashActivity?.treeRssKb).toBe(24_576);
+      expect(second?.bashActivity?.treeCpuTimeMs).toBe(beforeCpu + 150);
       expect(second?.bashActivity?.cpuDeltaMs).toBe(150);
+      expect(second?.bashActivity?.treeScope).toBe("process_tree");
 
       await adapter.cancelBackgroundTask(outcome.task.taskId);
     } finally {
       await adapter.close();
       await rm(root, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   it("disarms the foreground idle watchdog once auto_on_timeout moves a slow command to the background", async () => {
     const root = await mkdtemp(join(tmpdir(), "zcode-bash-bg-disarm-"));
     const adapter = new NodeExecutionAdapter({
       bashOutputTempDir: join(root, "tmp"),
-      idleCheckIntervalMs: 25,
+      idleCheckIntervalMs: 30,
       outputRootDir: join(root, "out"),
     });
     try {
-      const cmd = `node -e "setInterval(()=>{}, 60_000)"`;
+      const cmd = `${NODE_BIN} -e "setInterval(()=>{}, 60_000)"`;
       const outcome = await adapter.runBashWithBackgroundLifecycle(
-        // 前台 timeoutMs (120ms) 早于 idleTimeoutMs (400ms) 触发自动转后台；
-        // 转后台后即使再静默超过 400ms 也不得被前台静默看门狗误杀。
-        bashRequest(root, cmd, { idleTimeoutMs: 400, timeoutMs: 120 }),
+        // 前台 timeoutMs (200ms) 远早于 idleTimeoutMs (800ms) 触发自动转后台；
+        // 转后台后即使再静默超过 1000ms 也不得被前台静默看门狗误杀。
+        bashRequest(root, cmd, { idleTimeoutMs: 800, timeoutMs: 200 }),
         { mode: "auto_on_timeout" },
       );
 
       expect(outcome.kind).toBe("backgrounded");
       if (outcome.kind !== "backgrounded") return;
 
-      await new Promise((resolve) => setTimeout(resolve, 600));
+      await new Promise((resolve) => setTimeout(resolve, 1_100));
       const snap = await adapter.getBackgroundTask(outcome.task.taskId);
       expect(snap?.status).toBe("running");
 
@@ -178,5 +197,5 @@ describe("Bash foreground idle fallback watchdog & background bashActivity", () 
       await adapter.close();
       await rm(root, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 });

@@ -172,8 +172,8 @@ Blocked: standalone sleep 25. To wait for a condition, run an until-loop with ru
 
 1. **显式后台（`run_in_background: true`）**：常用于 dev server、watcher、长循环，永不启用静默强杀。
 2. **后台 `local_bash` 的 `TaskOutput` 运行态诊断（默认常开）**：
-   - `ExecutionPort.getBackgroundTask` 为运行中的后台 Bash 计算可选 `bashActivity`（唯一所有者为执行适配器）：基于输出文件 `stat` 与已观测字节增长刷新 `lastOutputAt` / `noOutputForMs` / `outputBytes`（尚无输出时以 `startedAt` 起算），并复用进程探针 `ProcessProbe` 按需采集一次轻量进程健康摘要（遵守 1 秒超时与 3 次连续失败熔断，Windows 仅使用 `tasklist` 不启动脚本宿主）。
-   - `TaskOutput` 对运行中 `local_bash` 透传 `bash_activity` 并在模型可见输出中附加 `<bash_activity>` 块（含 `last_output_at`、`no_output_for_ms`、`output_bytes`、可选进程数/RSS/CPU 及两次采样间 CPU 增量 `cpu_delta_ms`）。当 `no_output_for_ms >= 60000` 且未观测到正向 CPU 增量时，追加提示提醒模型检查输出文件/进程原因或主动 `TaskStop`，避免继续盲目阻塞等待 600s。该提示只是建议，不终止进程。
+   - `ExecutionPort.getBackgroundTask(taskId, { includeBashActivity: true })` 仅在调用方显式请求诊断（例如 `TaskOutput` 查运行中的 `local_bash`）时计算可选 `bashActivity`（默认轮询调用保持零 IO/零子进程开销）：基于输出文件 `stat` 与已观测字节增长刷新 `lastOutputAt` / `noOutputForMs` / `outputBytes`（尚无输出时以 `startedAt` 起算），并复用进程探针 `ProcessProbe` 按需采集一次轻量进程健康摘要（遵守 1 秒超时与 3 次连续失败熔断，Windows 仅使用 `tasklist` 不启动脚本宿主）。
+   - `TaskOutput` 对运行中 `local_bash` 透传 `bash_activity` 并在模型可见输出中附加 `<bash_activity>` 块（含 `last_output_at`、`no_output_for_ms`、`output_bytes`、可选进程数/RSS/CPU 及两次采样间 CPU 增量 `cpu_delta_ms`）。当 `no_output_for_ms >= 60000` 时分两档追加提示（仅为建议，不终止进程）：`cpu_delta_ms === 0`（观测到无 CPU 增长）提示排查死锁/等锁/卡网/管道缓冲并可考虑 `TaskStop`；`cpu_delta_ms` 缺席（平台不提供 CPU 时间）必须如实说明 CPU 不可观测，引导先核查输出文件与进程，确认卡死后再 `TaskStop`，避免误停正常的长构建/长测试。
    - 已知局限：Windows 的 `tasklist` 不提供累计 CPU 时间，`tree_cpu_time_ms` 与 `cpu_delta_ms` 缺席，此时提示只依据输出静默时长判断，可能把安静但正常运行的编译或下载提示为疑似卡死；进程树范围在 Windows 上退化为根进程自身（`tree_scope = direct_process`）。
 3. **前台静默保底看门狗（可选，默认关闭）**：
    - 由 `BashTimeoutPolicy.idleTimeoutMs`（环境变量 `BASH_IDLE_TIMEOUT_MS`，正整数开启，默认关闭；开启时建议配置宽松保底如 `300000`ms）控制，仅对非显式后台命令生效。

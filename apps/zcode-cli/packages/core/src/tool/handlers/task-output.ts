@@ -237,11 +237,18 @@ function formatBashActivity(activity: NonNullable<TaskOutputTask["bash_activity"
   if (activity.tree_scope !== undefined) {
     lines.push(`<tree_scope>${activity.tree_scope}</tree_scope>`);
   }
-  const cpuProgressing = activity.cpu_delta_ms !== undefined && activity.cpu_delta_ms > 0;
-  if (activity.no_output_for_ms >= BASH_ACTIVITY_STALL_HINT_THRESHOLD_MS && !cpuProgressing) {
-    lines.push(
-      "<hint>No new output has been written for over 60s and no positive CPU growth was observed. Inspect the output file or process state to diagnose deadlock, lock wait, network hang, or pipe buffering, and consider stopping it with TaskStop instead of waiting another 600s.</hint>",
-    );
+  if (activity.no_output_for_ms >= BASH_ACTIVITY_STALL_HINT_THRESHOLD_MS) {
+    if (activity.cpu_delta_ms === undefined) {
+      // 平台不提供累计 CPU 时间（Windows tasklist）：无法区分安静编译与真卡死，
+      // 提示必须如实说明并引导先核查，避免模型据此停掉正常的长构建/长测试。
+      lines.push(
+        "<hint>No new output has been written for over 60s. CPU activity is not observable on this platform, so this may still be a healthy quiet build or test (non-TTY output buffering) rather than a hang. Inspect the output file and the process before deciding; only stop it with TaskStop once you confirm it is stuck.</hint>",
+      );
+    } else if (activity.cpu_delta_ms === 0) {
+      lines.push(
+        "<hint>No new output has been written for over 60s and no positive CPU growth was observed. Inspect the output file or process state to diagnose deadlock, lock wait, network hang, or pipe buffering, and consider stopping it with TaskStop instead of waiting another 600s.</hint>",
+      );
+    }
   }
   lines.push("</bash_activity>");
   return lines.join("\n");

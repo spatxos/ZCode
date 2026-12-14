@@ -356,11 +356,16 @@ export class NodeExecutionAdapterLifecycle extends NodeExecutionAdapterRun {
     }
   }
 
-  async getBackgroundTask(taskId: string): Promise<BackgroundExecutionSnapshot | undefined> {
+  async getBackgroundTask(
+    taskId: string,
+    options?: { includeBashActivity?: boolean },
+  ): Promise<BackgroundExecutionSnapshot | undefined> {
     const record = this.backgroundTasks.get(taskId);
     if (!record) return undefined;
     const baseSnapshot = this.snapshot(record);
-    if (record.isBash && record.status === "running") {
+    // 仅在调用方显式请求（如 TaskOutput 诊断）时才做一次 stat + 轻量进程探针；
+    // BackgroundTaskTracker 等高频状态轮询保持零子进程/零 IO 开销。
+    if (options?.includeBashActivity && record.isBash && record.status === "running") {
       const bashActivity = await this.collectBackgroundBashActivity(record);
       if (bashActivity) {
         return {

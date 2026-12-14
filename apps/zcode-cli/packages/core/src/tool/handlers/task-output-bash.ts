@@ -24,7 +24,9 @@ export async function projectBashTask(
   context: ToolExecutionContext,
   options: ProjectBashTaskOptions,
 ): Promise<TaskOutputTask> {
-  const snapshot = await context.executionPort?.getBackgroundTask?.(task.taskId);
+  const snapshot = await context.executionPort?.getBackgroundTask?.(task.taskId, {
+    includeBashActivity: task.status === "running",
+  });
   const projected = snapshot
     ? await projectBashSnapshot(snapshot, task, context, options)
     : await projectFallbackTaskFile(task.outputFile, options);

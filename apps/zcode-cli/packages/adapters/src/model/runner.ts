@@ -36,7 +36,6 @@ import {
 import { resolveRetryOptionsForBudget } from "./retry-budget.js";
 import { DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS } from "./stream-idle-timeout.js";
 import {
-  DEFAULT_MODEL_GENERATE_TIMEOUT_MS,
   resolveModelGenerateTimeoutMs,
   runGenerateText,
 } from "./runner-generate.js";
@@ -65,7 +64,6 @@ export type {
   AiSdkStreamTextOptions,
   AiSdkStreamTextResult,
 } from "./runner-runtime.js";
-export { DEFAULT_MODEL_GENERATE_TIMEOUT_MS };
 export { normalizeUsage, toModelStreamEvent } from "./runner-normalization.js";
 
 export interface AiSdkModelAdapterOptions {

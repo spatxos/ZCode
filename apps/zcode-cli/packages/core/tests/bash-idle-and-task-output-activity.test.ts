@@ -190,5 +190,30 @@ describe("Bash idle timeout policy & TaskOutput local_bash diagnostics", () => {
     const activeText = formatTaskOutputModelContent(activeOutput);
     expect(activeText).toContain("<cpu_delta_ms>2000</cpu_delta_ms>");
     expect(activeText).not.toContain("<hint>");
+
+    // Windows 等不提供 CPU 时间的平台：cpu_delta_ms 缺席时提示必须如实说明不可观测，并引导先核查而非直接停止。
+    currentSnapshot = {
+      ...currentSnapshot,
+      bashActivity: {
+        lastOutputAt: stalledLastOutput,
+        noOutputForMs: 95_000,
+        outputBytes: 128,
+        pid: 9001,
+        processCount: 1,
+        treeRssKb: 64_000,
+        treeScope: "direct_process",
+      },
+    };
+    const unknownCpuOutput = await taskOutputToolEntry.handler(
+      { task_id: "exec_bash_diag_1", block: false },
+      makeContext({ executionPort, runtimeTaskRegistry: registry }),
+    );
+    const unknownCpuText = formatTaskOutputModelContent(unknownCpuOutput);
+    expect(unknownCpuText).toContain("<tree_scope>direct_process</tree_scope>");
+    expect(unknownCpuText).not.toContain("<cpu_delta_ms>");
+    expect(unknownCpuText).toContain("<hint>No new output has been written for over 60s");
+    expect(unknownCpuText).toContain("CPU activity is not observable on this platform");
+    expect(unknownCpuText).toContain("only stop it with TaskStop once you confirm it is stuck");
+    expect(unknownCpuText).not.toContain("consider stopping it with TaskStop");
   });
 });

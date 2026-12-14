@@ -331,7 +331,10 @@ export interface ExecutionPort {
     request: ExecutionRequest,
     options?: ExecutionRunOptions,
   ): Promise<BackgroundExecutionStartResult>;
-  getBackgroundTask?(taskId: string): Promise<BackgroundExecutionSnapshot | undefined>;
+  getBackgroundTask?(
+    taskId: string,
+    options?: { includeBashActivity?: boolean },
+  ): Promise<BackgroundExecutionSnapshot | undefined>;
   /** 只读已登记的后台 Bash，固定读取文件尾部 8 KiB。 */
   readBackgroundBashOutput?(taskId: string, sessionId: string): Promise<BackgroundBashOutputResult>;
   cancelBackgroundTask?(taskId: string): Promise<BackgroundExecutionSnapshot | undefined>;
