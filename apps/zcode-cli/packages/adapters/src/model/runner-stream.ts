@@ -382,6 +382,7 @@ export async function* runStreamText(input: {
                 message: error.message,
                 requestHeaderCount,
                 requestHeaders,
+                stallKind: error.stallKind,
                 timeoutMs: error.timeoutMs,
                 timestamp: new Date().toISOString(),
                 type: "model_stream_stalled",
@@ -389,6 +390,8 @@ export async function* runStreamText(input: {
               statusPublishOptions(input, admission),
             );
           },
+          // 首包到达前超时归类为 ttft_timeout（上游排队/长推理），收到首包后归类为 mid_stream_stall（中途断流）。
+          stallKind: timeToFirstProviderEventMs === undefined ? "ttft_timeout" : "mid_stream_stall",
           timeoutMs: streamIdleTimeoutMs,
         });
         if (next.done) {

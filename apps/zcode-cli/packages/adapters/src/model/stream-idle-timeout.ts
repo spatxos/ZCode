@@ -1,8 +1,16 @@
-import { DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS } from "@zcode/contracts";
+import {
+  DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS,
+  type ModelStreamStallKind,
+} from "@zcode/contracts";
 
 export { DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS } from "@zcode/contracts";
 
 export const MODEL_STREAM_IDLE_TIMEOUT_RETRY_INCREMENT_MS = 30_000;
+/**
+ * 流空闲超时重试递增累计上限（120 秒，等效最多 4 次 +30s 递增）。
+ * 根因：原先随 retryNumber 线性无限递增，10 次重试或 unbounded 预算下会把单次超时推高到数十分钟以上。
+ */
+export const MODEL_STREAM_IDLE_TIMEOUT_MAX_RETRY_INCREMENT_MS = 120_000;
 
 export function resolveModelStreamIdleTimeoutMs(options: {
   baseTimeoutMs?: number;
@@ -20,18 +28,24 @@ export function resolveModelStreamIdleTimeoutMs(options: {
     options.retryNumber === undefined || !Number.isFinite(options.retryNumber)
       ? 0
       : Math.max(0, Math.floor(options.retryNumber));
-  return baseTimeoutMs + retryNumber * MODEL_STREAM_IDLE_TIMEOUT_RETRY_INCREMENT_MS;
+  const retryIncrementMs = Math.min(
+    MODEL_STREAM_IDLE_TIMEOUT_MAX_RETRY_INCREMENT_MS,
+    retryNumber * MODEL_STREAM_IDLE_TIMEOUT_RETRY_INCREMENT_MS,
+  );
+  return baseTimeoutMs + retryIncrementMs;
 }
 
 class ModelStreamIdleTimeoutError extends Error {
   readonly code = "MODEL_STREAM_IDLE_TIMEOUT";
   readonly idleMs: number;
+  readonly stallKind: ModelStreamStallKind;
   readonly timeoutMs: number;
 
-  constructor(options: { idleMs: number; timeoutMs: number }) {
+  constructor(options: { idleMs: number; stallKind?: ModelStreamStallKind; timeoutMs: number }) {
     super(`Model stream stalled: no event received for ${options.timeoutMs}ms.`);
     this.name = "ModelStreamIdleTimeoutError";
     this.idleMs = options.idleMs;
+    this.stallKind = options.stallKind ?? "mid_stream_stall";
     this.timeoutMs = options.timeoutMs;
   }
 }
@@ -101,6 +115,7 @@ export async function readNextWithStreamIdleTimeout<T>(
   options: {
     abortController: AbortController;
     onTimeout?: (error: ModelStreamIdleTimeoutError) => void | Promise<void>;
+    stallKind?: ModelStreamStallKind;
     timeoutMs: number;
   },
 ): Promise<IteratorResult<T>> {
@@ -109,6 +124,7 @@ export async function readNextWithStreamIdleTimeout<T>(
   }
 
   const readStartedAt = Date.now();
+  const stallKind = options.stallKind ?? "mid_stream_stall";
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let removeAbortListener: (() => void) | undefined;
   let timedOut = false;
@@ -122,6 +138,7 @@ export async function readNextWithStreamIdleTimeout<T>(
       timedOut = true;
       timeoutError = new ModelStreamIdleTimeoutError({
         idleMs: Math.max(0, Date.now() - readStartedAt),
+        stallKind,
         timeoutMs: options.timeoutMs,
       });
       options.abortController.abort(timeoutError);
@@ -154,6 +171,7 @@ export async function readNextWithStreamIdleTimeout<T>(
       timeoutError ??
       new ModelStreamIdleTimeoutError({
         idleMs: Math.max(0, Date.now() - readStartedAt),
+        stallKind,
         timeoutMs: options.timeoutMs,
       });
     await options.onTimeout?.(idleError);

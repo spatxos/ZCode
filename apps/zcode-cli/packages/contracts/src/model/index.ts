@@ -275,11 +275,15 @@ export interface ModelRetryScheduledStatusEvent extends ModelNetworkStatusBase {
   retryAfterMs?: number;
 }
 
+export type ModelStreamStallKind = "ttft_timeout" | "mid_stream_stall";
+
 export interface ModelStreamStalledStatusEvent extends ModelNetworkStatusBase {
   type: "model_stream_stalled";
   idleMs: number;
   timeoutMs: number;
   message: string;
+  /** 区分首包到达前超时（ttft_timeout）与流中途断流停顿（mid_stream_stall）。 */
+  stallKind?: ModelStreamStallKind;
 }
 
 /**

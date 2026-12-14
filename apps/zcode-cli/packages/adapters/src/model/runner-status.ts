@@ -441,6 +441,7 @@ function logStatusEvent(event: ModelNetworkStatusEvent, logger?: Logger): void {
         ...modelStatusLogContext(event),
         event: "model.stream.stalled",
         idleMs: event.idleMs,
+        ...(event.stallKind ? { stallKind: event.stallKind } : {}),
         status: "waiting",
         statusMessage: event.message,
         timeoutMs: event.timeoutMs,

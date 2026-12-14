@@ -154,7 +154,13 @@ export interface AgentRuntimeConfig {
   maxTurns?: number;
   permissionTimeoutMs?: number;
   compact?: AutoCompactPolicyConfig;
-  targetCompletionVerification?: { enabled?: boolean };
+  targetCompletionVerification?: {
+    enabled?: boolean;
+    /** 连续在同一卡点且无工作区文件变更时自动暂停目标的阈值，默认 3；0 表示关闭。 */
+    maxConsecutiveNoProgressIterations?: number;
+    /** 可选的目标续跑最大迭代次数保底（极端失控兜底），默认未设置。 */
+    maxGoalIterations?: number;
+  };
   /** token 预算提醒；创建 runtime 时固定，缺省关闭（loop/meta-user-context.md）。 */
   totalTokensReminder?: { enabled?: boolean };
   /** Agent 执行硬护栏与水位提醒（tool/guardrails）；创建 runtime 时固定，缺省即全部关闭。子运行时沿用父配置。 */

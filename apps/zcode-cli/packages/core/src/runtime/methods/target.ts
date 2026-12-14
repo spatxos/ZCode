@@ -7,6 +7,7 @@ import {
   traceContextToLogContext,
 } from "../deps.js";
 import type {
+  GoalCompletionVerificationOutput,
   ModelUsageSummary,
   SessionGoal,
   TargetChangedPayload,
@@ -76,7 +77,16 @@ export async function continueActiveTargetIfIdle(
 
 export async function executeTargetContinuationCommand(
   this: AgentRuntimeInternal,
-  options: TargetContinuationRuntimeCommandOptions,
+  options: TargetContinuationRuntimeCommandOptions & {
+    /**
+     * Verifier 判定未通过且存在 nextAction 后、发起续跑 Turn 前的门控钩子；
+     * 返回 true 时由调用方（如无进展识别）暂停目标并终止续跑，避免多余执行。
+     */
+    shouldStopBeforeContinuation?: (
+      verification: GoalCompletionVerificationOutput,
+      target: SessionGoal,
+    ) => boolean | Promise<boolean>;
+  },
 ): Promise<TurnResult | null> {
   const traceContext = options.traceContext;
   const target = await targetContinuationCandidateForCommand.call(this, traceContext);
@@ -144,6 +154,16 @@ export async function executeTargetContinuationCommand(
     return null;
   }
   const continuationTarget = latestTarget;
+  if (
+    verificationResult &&
+    options.shouldStopBeforeContinuation &&
+    (await options.shouldStopBeforeContinuation(
+      verificationResult.verification,
+      continuationTarget,
+    ))
+  ) {
+    return null;
+  }
   const prompt = wrapSystemReminderForSource(
     "target_continuation",
     formatGoalContinuationPrompt(continuationTarget, verificationResult?.verification),
@@ -415,6 +435,57 @@ export async function pauseActiveTargetForCancellation(
         recoverable: true,
       },
     );
+  }
+}
+
+export async function pauseActiveTargetForGuardrail(
+  this: AgentRuntimeInternal,
+  input: {
+    details?: Record<string, unknown>;
+    eventName: string;
+    reason: string;
+    traceContext: TraceContext;
+  },
+): Promise<boolean> {
+  if (!this.sessionStore) return false;
+  const target = await this.readSessionTargetForContext(input.traceContext);
+  if (!target || target.status !== "active") return false;
+
+  try {
+    const pausedTarget = await this.sessionStore.updateTargetStatus({
+      sessionID: this.sessionId,
+      status: "paused",
+    });
+    if (pausedTarget) {
+      await this.recordTargetChanged({
+        action: "status_updated",
+        previousTarget: target,
+        source: "runtime",
+        target: pausedTarget,
+        traceContext: input.traceContext,
+      });
+    }
+    this.logger?.warn("Goal continuation paused by stall/iteration guardrail", {
+      ...traceContextToLogContext(input.traceContext),
+      ...(input.details ?? {}),
+      event: input.eventName,
+      module: "core.runtime",
+      reason: input.reason,
+      status: "completed",
+      targetId: target.targetID,
+      targetStatus: "paused",
+    });
+    return true;
+  } catch (error) {
+    this.logger?.warn("Failed to pause active goal for stall/iteration guardrail", {
+      ...traceContextToLogContext(input.traceContext),
+      errorMessage: error instanceof Error ? error.message : String(error),
+      event: `${input.eventName}.pause_failed`,
+      module: "core.runtime",
+      status: "failed",
+      targetId: target.targetID,
+    });
+    return false;
   }
 }
 
