@@ -270,13 +270,14 @@ calls retain their own existing policy.
 ### Continuation stall detection and optional iteration guardrail
 
 - **No-progress stall detection (default on, threshold = 3)**: `runActiveTargetContinuationLoop`
-  tracks each verifier-rejected continuation turn's observable workspace progress (file edits or
-  workspace checkpoints emitted during the turn) together with the normalized verifier blocker
-  signature (`reason` / `nextAction`). When a turn produces workspace file changes, the streak
-  resets to `0`; when consecutive verifier rejections repeat the same blocker without workspace
-  file progress and reach `maxConsecutiveNoProgressIterations` (default `3`, `0` disables), the
-  runtime pauses the active goal (`status = "paused"`), logs the repeated blocker diagnosis, and
-  returns control to the user instead of looping indefinitely.
+  tracks each verifier-rejected continuation turn's observable workspace progress (file edits,
+  workspace checkpoints, or successful workspace-mutating tool calls emitted during the turn)
+  together with the normalized verifier blocker signature (`reason` / `nextAction`). When a
+  turn produces workspace progress, the next rejection restarts the streak at `1` instead of
+  accumulating across productive turns; when consecutive verifier rejections repeat the same
+  blocker without workspace progress and reach `maxConsecutiveNoProgressIterations` (default
+  `3`, `0` disables), the runtime pauses the active goal (`status = "paused"`), logs the
+  repeated blocker diagnosis, and returns control to the user instead of looping indefinitely.
 - **Optional max-iteration fallback (`maxGoalIterations` / `ZCODE_GOAL_MAX_ITERATIONS`)**: unset
   by default so legitimate multi-step goals are never prematurely cut off. When configured as a
   positive integer, reaching that continuation turn count pauses the active goal and exits the
