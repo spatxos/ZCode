@@ -132,11 +132,11 @@ export function BashIdleTimeoutSettingsSection({
       <SettingsGroupCard>
         <SettingsRow
           searchId="settings.bashIdleTimeout"
-          label={intl.formatMessage({ id: "settings.bashIdleTimeout" })}
+          label={intl.formatMessage({ id: "settings.bashIdleTimeoutSwitch" })}
           description={intl.formatMessage({ id: "settings.bashIdleTimeoutDescription" })}
           control={
             <Switch
-              aria-label={intl.formatMessage({ id: "settings.bashIdleTimeout" })}
+              aria-label={intl.formatMessage({ id: "settings.bashIdleTimeoutSwitch" })}
               checked={config.enabled}
               data-testid={TID_SETTINGS_BASH_IDLE_TIMEOUT_SWITCH}
               onCheckedChange={toggleEnabled}

@@ -3878,11 +3878,11 @@ const zhCN: Record<string, string> = {
   "settings.contextCompactionEffectiveTiming":
     "对新会话及变更后恢复的会话生效；已在运行中的会话保持原设置，直到其被释放。",
   "settings.bashIdleTimeout": "前台命令无输出超时",
+  "settings.bashIdleTimeoutSwitch": "终止无输出的前台命令",
   "settings.bashIdleTimeoutDescription":
-    "前台命令连续一段时间没有任何新输出时直接终止，不再转入后台继续等待，用于兜底构建、测试死锁，卡在网络、文件锁或等待输入的情况。只看输出字节：安静的长时间编译也可能被误判，请保持较长的阈值。",
+    "前台命令连续一段时间没有任何新输出时直接终止，不再转入后台继续等待，用于兜底构建、测试死锁，卡在网络、文件锁或等待输入的情况。显式放到后台运行的命令不受影响。只看输出字节：安静的长编译也可能被误判，请保持较长的阈值。",
   "settings.bashIdleTimeoutThreshold": "无输出阈值",
-  "settings.bashIdleTimeoutThresholdDescription":
-    "命令连续多少秒没有新输出时被终止。显式放到后台运行的命令不受影响。",
+  "settings.bashIdleTimeoutThresholdDescription": "命令连续多少秒没有新输出时被终止。",
   "settings.bashIdleTimeoutThresholdLabel": "秒数（30～3600）",
   "settings.bashIdleTimeoutInvalidThreshold": "秒数须为 30～3600 的整数，本次未保存。",
   "settings.bashIdleTimeoutEffectiveTiming":
