@@ -277,11 +277,17 @@ calls retain their own existing policy.
   accumulating across productive turns; when consecutive verifier rejections repeat the same
   blocker without workspace progress and reach `maxConsecutiveNoProgressIterations` (default
   `3`, `0` disables), the runtime pauses the active goal (`status = "paused"`), logs the
-  repeated blocker diagnosis, and returns control to the user instead of looping indefinitely.
+  repeated blocker diagnosis, and emits a user-visible pause notice through the existing
+  `goal_verification` timeline channel (a `SessionEventType.TargetCompletionVerification` event
+  with `status: "cancelled"` whose `verification.reason` carries the repeated blocker and the
+  `/goal resume` hint; it is persisted as a `timeline_event` with `uiVisibility: "visible"` and
+  `providerVisibility: "hidden"`, so it neither changes `latestAssistantMessageId` nor enters the
+  model context). Control then returns to the user instead of looping indefinitely.
 - **Optional max-iteration fallback (`maxGoalIterations` / `ZCODE_GOAL_MAX_ITERATIONS`)**: unset
   by default so legitimate multi-step goals are never prematurely cut off. When configured as a
-  positive integer, reaching that continuation turn count pauses the active goal and exits the
-  continuation loop as an extreme-runaway backstop.
+  positive integer, reaching that continuation turn count pauses the active goal, emits the same
+  kind of user-visible pause notice, and exits the continuation loop as an extreme-runaway
+  backstop.
 
 - Empty objective is rejected before storage mutation.
 - Objective over the configured limit is rejected before storage mutation.

@@ -104,8 +104,12 @@ export async function runActiveTargetContinuationLoop(
       await pauseActiveTargetForGuardrail.call(this, {
         details: { completedIterations, maxGoalIterations },
         eventName: "target.continuation.paused_max_iterations",
+        goalIteration: completedIterations,
         reason: `Reached configured maxGoalIterations (${maxGoalIterations}) without completion.`,
         traceContext,
+        userMessage:
+          `Goal automatically paused after reaching the configured maximum continuation iterations ` +
+          `(${completedIterations}/${maxGoalIterations}). Review current progress and send /goal resume to continue.`,
       });
       return lastResult;
     }
@@ -141,10 +145,17 @@ export async function runActiveTargetContinuationLoop(
             noProgressThreshold,
           },
           eventName: "target.continuation.paused_no_progress",
+          goalIteration: completedIterations + 1,
+          nextAction: verification.nextAction ?? null,
           reason:
             `Paused goal after ${consecutiveNoProgress} consecutive iterations with no workspace file progress ` +
             `on the same blocker: ${verification.reason}`,
           traceContext,
+          userMessage:
+            `Goal automatically paused after ${consecutiveNoProgress} consecutive iterations with no workspace progress ` +
+            `on the same blocker: ${verification.reason}` +
+            (verification.nextAction ? ` Suggested next action: ${verification.nextAction}` : "") +
+            " Resolve the blocker or send /goal resume to continue.",
         });
         return true;
       },

@@ -443,8 +443,12 @@ export async function pauseActiveTargetForGuardrail(
   input: {
     details?: Record<string, unknown>;
     eventName: string;
+    goalIteration?: number;
+    nextAction?: string | null;
     reason: string;
     traceContext: TraceContext;
+    /** 呈现给用户的卡点摘要与恢复说明（写入 goal_verification 时间线，不污染模型上下文）。 */
+    userMessage?: string;
   },
 ): Promise<boolean> {
   if (!this.sessionStore) return false;
@@ -464,6 +468,35 @@ export async function pauseActiveTargetForGuardrail(
         target: pausedTarget,
         traceContext: input.traceContext,
       });
+    }
+    const visibleReason = (input.userMessage ?? input.reason).trim();
+    if (visibleReason) {
+      // 复用既有的 TargetCompletionVerification -> goal_verification 时间线通道：
+      // 实时流与冷恢复 UI 均原生渲染，且持久化为 uiVisibility=visible / providerVisibility=hidden，
+      // 既向用户报告卡点原因，又不改写 latestAssistantMessageId、不污染模型上下文。
+      const verificationId = `guardrail_pause_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      await this.appendEvent(
+        this.createEvent(
+          SessionEventType.TargetCompletionVerification,
+          {
+            targetId: target.targetID,
+            verificationId,
+            status: "cancelled" as const,
+            ...(input.goalIteration !== undefined ? { goalIteration: input.goalIteration } : {}),
+            ...(this.latestAssistantMessageId
+              ? { anchorAssistantMessageId: this.latestAssistantMessageId }
+              : {}),
+            ...(this.latestAssistantTurnId ? { anchorTurnId: this.latestAssistantTurnId } : {}),
+            verification: {
+              passed: false,
+              reason: visibleReason,
+              nextAction: input.nextAction ?? null,
+            },
+          },
+          input.traceContext,
+        ),
+        input.traceContext,
+      );
     }
     this.logger?.warn("Goal continuation paused by stall/iteration guardrail", {
       ...traceContextToLogContext(input.traceContext),
