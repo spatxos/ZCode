@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -198,4 +198,70 @@ describe("Bash foreground idle fallback watchdog & background bashActivity", () 
       await rm(root, { recursive: true, force: true });
     }
   }, 20_000);
+
+  it("kills the whole stalled process tree on idle timeout so no descendant survives on Windows", async () => {
+    const root = await mkdtemp(join(tmpdir(), "zcode-bash-idle-tree-"));
+    const adapter = new NodeExecutionAdapter({
+      bashOutputTempDir: join(root, "tmp"),
+      idleCheckIntervalMs: 50,
+      outputRootDir: join(root, "out"),
+    });
+    try {
+      // 根子进程再拉起一个持有真实文件句柄的常驻孙进程，二者都停止输出；
+      // 触发静默保底时整棵进程树都必须退出，且孙进程持有的文件句柄随之释放（Windows 不残留锁文件）。
+      const lockPath = join(root, "grandchild.lock");
+      const scriptPath = join(root, "spawn-tree.cjs");
+      await writeFile(
+        scriptPath,
+        [
+          "const { spawn } = require('node:child_process');",
+          "const lockPath = process.argv[2];",
+          "const childCode = \"const fs = require('node:fs'); const fd = fs.openSync(process.argv[1], 'w'); fs.writeSync(fd, 'locked'); setInterval(() => {}, 60000);\";",
+          "const grandchild = spawn(process.execPath, ['-e', childCode, lockPath], { stdio: ['ignore', 'ignore', 'ignore'] });",
+          "process.stdout.write('pids=' + process.pid + ',' + grandchild.pid + '\\n');",
+          "setInterval(() => {}, 60000);",
+        ].join("\n"),
+        "utf8",
+      );
+      const posixScript = scriptPath.replaceAll("\\", "/");
+      const posixLock = lockPath.replaceAll("\\", "/");
+      const cmd = `${NODE_BIN} "${posixScript}" "${posixLock}"`;
+      const outcome = await adapter.runBashWithBackgroundLifecycle(
+        bashRequest(root, cmd, { idleTimeoutMs: 1_500, timeoutMs: 15_000 }),
+        { mode: "auto_on_timeout" },
+      );
+
+      expect(outcome.kind).toBe("foreground");
+      if (outcome.kind !== "foreground") return;
+      expect(outcome.result.status).toBe("timed_out");
+      expect(outcome.result.idleTimedOut).toBe(true);
+      const match = /pids=(\d+),(\d+)/.exec(outcome.result.stdout.text);
+      expect(match, "child should report its own pid and the grandchild pid").not.toBeNull();
+      const pids = [Number(match?.[1]), Number(match?.[2])];
+
+      // 进程树终止可能略晚于结果结算，轮询等待两个 PID 都消失，并确认 Windows 上锁文件可立即删除。
+      await vi.waitFor(
+        () => {
+          for (const pid of pids) {
+            expect(isProcessAlive(pid), `pid ${pid} should have been terminated`).toBe(false);
+          }
+        },
+        { interval: 100, timeout: 10_000 },
+      );
+      await unlink(lockPath);
+    } finally {
+      await adapter.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
+
+/** `kill(pid, 0)` 不发信号，只探测进程是否存在；ESRCH 表示已退出，EPERM 表示存在但无权限。 */
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
