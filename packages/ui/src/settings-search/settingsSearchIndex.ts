@@ -217,6 +217,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     visibility: "all",
   },
   {
+    id: "settings.bashIdleTimeout",
+    section: "agentBehavior",
+    description: "settings.bashIdleTimeoutDescription",
+    visibility: "all",
+  },
+  {
     // Web 远控也能搜到：该行在 Web 上显示本机提示。
     id: "settings.replyLanguage",
     section: "agentBehavior",

@@ -132,6 +132,7 @@ import { ServiceProvider, useServices } from "@/hooks/useServices.js";
 import {
   type AgentGuardrailsSettings,
   type AppToolSearchMode,
+  type BashIdleTimeoutSettings,
   type ContextCompactionSettings,
   DEFAULT_APP_TOOL_SEARCH_MODE,
 } from "@zcode/shared";
@@ -154,6 +155,7 @@ import { AppearanceSectionContent } from "./settingsCodePreview.js";
 import type { SettingsSectionId } from "@/lib/settingsNavigation.js";
 import { requestPluginStoreOpen } from "@/lib/pluginStoreNavigation.js";
 import { AgentGuardrailsSettingsSection } from "@/settings/AgentGuardrailsSettingsSection.js";
+import { BashIdleTimeoutSettingsSection } from "@/settings/BashIdleTimeoutSettingsSection.js";
 import { ContextCompactionSettingsSection } from "@/settings/ContextCompactionSettingsSection.js";
 import {
   runUserAction,
@@ -1133,6 +1135,12 @@ export function SettingsPage({
     },
     [updateSharedSettings],
   );
+  const handleBashIdleTimeoutChange = useCallback(
+    async (bashIdleTimeout: BashIdleTimeoutSettings) => {
+      await updateSharedSettings({ bashIdleTimeout });
+    },
+    [updateSharedSettings],
+  );
   const handleAskUserQuestionAutoResolutionEnabledChange = useCallback(
     async (enabled: boolean) => {
       await runSettingsActionAsync({
@@ -2001,6 +2009,10 @@ export function SettingsPage({
                               <ContextCompactionSettingsSection
                                 contextCompaction={sharedSettings?.contextCompaction}
                                 onContextCompactionChange={handleContextCompactionChange}
+                              />
+                              <BashIdleTimeoutSettingsSection
+                                bashIdleTimeout={sharedSettings?.bashIdleTimeout}
+                                onBashIdleTimeoutChange={handleBashIdleTimeoutChange}
                               />
                             </div>
                           ) : activeSection === "dataSync" ? (

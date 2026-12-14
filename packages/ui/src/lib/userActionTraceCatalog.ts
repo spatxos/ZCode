@@ -90,6 +90,8 @@ export const SETTINGS_USER_ACTION_FEATURES = {
     "change_context_compaction_microcompact",
     "change_context_compaction_instructions",
     "reset_context_compaction",
+    "toggle_bash_idle_timeout",
+    "change_bash_idle_timeout_threshold",
   ],
   "settings.task": ["toggle_auto_archive", "change_auto_archive_days"],
   "settings.storage": ["change_data_directory"],

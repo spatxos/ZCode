@@ -4169,6 +4169,17 @@ const enUS: Record<string, string> = {
   "settings.contextCompactionResetToDefaults": "Restore defaults",
   "settings.contextCompactionEffectiveTiming":
     "Applies to new sessions and to sessions restored after the change. Sessions that are already running keep their previous settings until they are released.",
+  "settings.bashIdleTimeout": "Stop silent foreground commands",
+  "settings.bashIdleTimeoutDescription":
+    "Terminates a foreground command that produces no new output for a while, instead of moving it to the background to keep waiting. Use it as a safety net for deadlocked builds and tests, or commands stuck on the network, a file lock or a prompt. It only watches output bytes, so a quiet long compile can look stuck too: keep the threshold long.",
+  "settings.bashIdleTimeoutThreshold": "No-output threshold",
+  "settings.bashIdleTimeoutThresholdDescription":
+    "How many seconds a command may produce no new output before it is terminated. Commands explicitly started in the background are never affected.",
+  "settings.bashIdleTimeoutThresholdLabel": "Seconds (30 to 3600)",
+  "settings.bashIdleTimeoutInvalidThreshold":
+    "The threshold must be an integer from 30 to 3600 seconds. Nothing was saved.",
+  "settings.bashIdleTimeoutEffectiveTiming":
+    "Applies to new sessions and to sessions restored after the change. Sessions that are already running keep their previous settings until they are released.",
   "settings.replyLanguage": "Reply language",
   "settings.replyLanguageDescription":
     "The agent replies in this language. Leave empty to follow the conversation language.",

@@ -485,6 +485,13 @@ export const TID_SETTINGS_CONTEXT_COMPACTION_RESET_BUTTON =
   "settings-context-compaction-reset-button";
 export const TID_SETTINGS_CONTEXT_COMPACTION_ERROR_ALERT =
   "settings-context-compaction-error-alert";
+/** 行为与工具中的「前台命令无输出超时」开关 */
+export const TID_SETTINGS_BASH_IDLE_TIMEOUT_SWITCH = "settings-bash-idle-timeout-switch";
+/** 行为与工具中的「前台命令无输出超时」阈值秒数输入框 */
+export const TID_SETTINGS_BASH_IDLE_TIMEOUT_THRESHOLD_INPUT =
+  "settings-bash-idle-timeout-threshold-input";
+/** 行为与工具中「前台命令无输出超时」阈值校验失败提示 */
+export const TID_SETTINGS_BASH_IDLE_TIMEOUT_ERROR_ALERT = "settings-bash-idle-timeout-error-alert";
 /** 常规设置中的数据存储路径只读输入框 */
 export const TID_SETTINGS_DATA_BASE_DIR_INPUT = "settings-data-base-dir-input";
 /** 常规设置中的数据存储路径目录选择按钮 */

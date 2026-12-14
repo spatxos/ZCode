@@ -2765,3 +2765,7 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/ui/src/settings/ContextCompactionSettingsSection.tsx]
     reason: 设置页「上下文压缩」分区（apps/zcode-cli/docs/design/v2/compact/antigravity-style-compaction.md 7.6），放在设置页既有分组目录并复用 SettingsRow 等控件；设置值由设置页经既有 useSettings 整块读写，范围校验用 packages/shared 的 contextCompactionSettingsSchema，压缩判定与归档都在 core，不在 UI。不新增 owner、协议或模块边界，接管整个 ui 未受管模块不在本次范围内。
+  - id: bash-idle-timeout-settings-section-unmanaged-new-file
+    rule: unmanaged-new-file
+    paths: [packages/ui/src/settings/BashIdleTimeoutSettingsSection.tsx]
+    reason: 设置页「前台命令无输出超时」分区（apps/zcode-cli/docs/design/v2/tool/04-bash.md「运行态健康诊断与前台静默保底」），放在设置页既有分组目录并复用 SettingsRow 等控件；设置值由设置页经既有 useSettings 整块读写，范围校验用 packages/shared 的 bashIdleTimeoutSettingsSchema，静默看门狗与进程终止都在 adapters/core，不在 UI。不新增 owner、协议或模块边界，接管整个 ui 未受管模块不在本次范围内。

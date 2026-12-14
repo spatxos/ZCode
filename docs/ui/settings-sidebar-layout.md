@@ -59,7 +59,7 @@
 当前入口职责如下：
 
 - 常规：管理语言、界面模式、终端、网络、通知、更新与数据目录等应用设置；标题下不再重复显示语言标签。
-- 行为与工具（`agentBehavior`）：从常规迁入工具搜索、增强 Find 和 Grep、交互行为、提问自动继续、插件自动推荐、动态工作流、完整保留模型 I/O、显示思考过程、显示待办；另有回复语言（[Agent 回复语言](../i18n/agent-reply-language.md)）与「Agent 执行护栏与水位提醒」设置区（[护栏规格](../../apps/zcode-cli/docs/design/v2/agent-guardrails.md) 2.2，验收用例 AG01–AG05 见同文档第 7 节），以及接在其后的「上下文压缩」设置区（[压缩规格](../../apps/zcode-cli/docs/design/v2/compact/antigravity-style-compaction.md) 7.6，验收用例 CC01–CC05 见同文档第 10 节）。工具搜索与增强搜索为一组，回复语言在第二组第一行，第二组共八项；终端 Shell 留在常规的终端组。动态工作流沿用原有可见性条件，自动化页的设置入口跳到此分类。
+- 行为与工具（`agentBehavior`）：从常规迁入工具搜索、增强 Find 和 Grep、交互行为、提问自动继续、插件自动推荐、动态工作流、完整保留模型 I/O、显示思考过程、显示待办；另有回复语言（[Agent 回复语言](../i18n/agent-reply-language.md)）与「Agent 执行护栏与水位提醒」设置区（[护栏规格](../../apps/zcode-cli/docs/design/v2/agent-guardrails.md) 2.2，验收用例 AG01–AG05 见同文档第 7 节），以及接在其后的「上下文压缩」设置区（[压缩规格](../../apps/zcode-cli/docs/design/v2/compact/antigravity-style-compaction.md) 7.6，验收用例 CC01–CC05 见同文档第 10 节），以及再接在其后的「前台命令无输出超时」设置区（[Bash 规格](../../apps/zcode-cli/docs/design/v2/tool/04-bash.md)「运行态健康诊断与前台静默保底」；一个开关与开启后才显示的阈值输入，候选用例 BT01–BT03 仍在人工复核，未转正）。工具搜索与增强搜索为一组，回复语言在第二组第一行，第二组共八项；终端 Shell 留在常规的终端组。动态工作流沿用原有可见性条件，自动化页的设置入口跳到此分类。
 - Models：使用 Lucide `Package` 图标。
 - 插件：使用 Lucide `Blocks` 图标，与设置页中的插件默认图标保持一致。
 - MCP：使用 Lucide `Server` 图标。
